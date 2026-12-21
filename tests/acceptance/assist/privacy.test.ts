@@ -8,7 +8,7 @@ import type { PatternDocument } from '../../../src/model/document';
 import { createStaticAssistClient } from '../../support/fakeAssistClient';
 import { loadPracticeSkirt } from './helpers';
 
-const SENTINEL_API_KEY = 'sk-ant-api03-QA-SENTINEL-DO-NOT-LEAK-987654';
+const SENTINEL_BRIDGE_TOKEN = 'bridge-qa-token-DO-NOT-PUT-IN-BODY-987654';
 const SENTINEL_DIMENSIONS = {
   hip: 973,
   ease: 87,
@@ -38,18 +38,19 @@ function assertNoSensitiveValues(serialized: string): void {
   expect(serialized).not.toContain(String(SENTINEL_DIMENSIONS.hip));
   expect(serialized).not.toContain(String(SENTINEL_DIMENSIONS.ease));
   expect(serialized).not.toContain(String(SENTINEL_DIMENSIONS.waist));
-  expect(serialized).not.toContain(SENTINEL_API_KEY);
+  expect(serialized).not.toContain(SENTINEL_BRIDGE_TOKEN);
+  expect(serialized).not.toMatch(/Bearer\s+\S+/i);
 }
 
-describe('assist context and request privacy (PRD R17, §7.4 #4)', () => {
-  it('excludes all dimension values from AssistContext and separates targets from references', async () => {
+describe('assist context and bridge request privacy (PRD R17, §7.4 #4)', () => {
+  it('excludes all dimension values and bridge tokens from AssistContext and separates targets from references', async () => {
     const doc = skirtWithSentinelDimensions();
     const evaluated = evaluateDocument(doc);
     const selection = selectInLasso(doc, evaluated, FRONT_HIP_LASSO);
     const context = buildAssistContext(doc, evaluated, selection, '여기 5 mm 바깥으로', []);
 
-    const serializedContext = JSON.stringify(context);
-    assertNoSensitiveValues(serializedContext);
+    const bridgeBody = JSON.stringify({ context });
+    assertNoSensitiveValues(bridgeBody);
     expect(context.request).toBe('여기 5 mm 바깥으로');
 
     const targetIds = new Set(context.targets.map((el) => el.id));
@@ -68,10 +69,10 @@ describe('assist context and request privacy (PRD R17, §7.4 #4)', () => {
     });
     await client.ask(context);
     expect(client.calls).toHaveLength(1);
-    assertNoSensitiveValues(JSON.stringify(client.calls[0]));
+    assertNoSensitiveValues(JSON.stringify({ context: client.calls[0] }));
   });
 
-  it('excludes dimension values and API key from describeAssistRequest ("전송 내용 보기")', () => {
+  it('excludes dimension values and bridge token from describeAssistRequest ("전송 내용 보기")', () => {
     const doc = skirtWithSentinelDimensions();
     const evaluated = evaluateDocument(doc);
     const selection = selectInLasso(doc, evaluated, FRONT_HIP_LASSO);
@@ -85,7 +86,7 @@ describe('assist context and request privacy (PRD R17, §7.4 #4)', () => {
     assertNoSensitiveValues(bodyText);
   });
 
-  it('formats a direct AssistContext in describeAssistRequest without injecting keys or secrets', () => {
+  it('formats a direct AssistContext in describeAssistRequest without embedding auth tokens', () => {
     const bodyText = describeAssistRequest({
       request: '여기 5 mm 바깥으로',
       targets: [
@@ -99,17 +100,17 @@ describe('assist context and request privacy (PRD R17, §7.4 #4)', () => {
 
     expect(bodyText).toContain('여기 5 mm 바깥으로');
     expect(bodyText).toContain('front-hip');
-    expect(bodyText).not.toMatch(/sk-ant-/);
+    expect(bodyText).not.toContain('Authorization');
     assertNoSensitiveValues(bodyText);
   });
 
-  it('also excludes default skirt dimension values (960, 80) from context and request body', () => {
+  it('also excludes default skirt dimension values (960, 80) from bridge body and request preview', () => {
     const doc = loadPracticeSkirt();
     const evaluated = evaluateDocument(doc);
     const selection = selectInLasso(doc, evaluated, FRONT_HIP_LASSO);
     const context = buildAssistContext(doc, evaluated, selection, '여기 5 mm 바깥으로', []);
 
-    for (const text of [JSON.stringify(context), describeAssistRequest(context)]) {
+    for (const text of [JSON.stringify({ context }), describeAssistRequest(context)]) {
       expect(text).not.toContain('960');
       expect(text).not.toMatch(/(?:^|[^0-9])80(?:[^0-9]|$)/);
     }

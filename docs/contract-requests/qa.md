@@ -20,3 +20,18 @@ It expects the fallback layer name `CHECK_100MM` while the integrated writer
 exports `CHECK`. The independent DXF test confirms both 100 mm lines and their
 separate layer. The UI test can assert the exported geometry or follow the
 integrated writer's layer name.
+
+## Local CLI bridge startup contract for QA tests (32, 35)
+
+`tests/bridge/` spawns `node bridge/server.ts` as an independent black-box
+process using environment variables:
+
+- `ASSIST_BRIDGE_CLI`: path to an executable fake CLI script under `tests/bridge/fixtures/`
+- `ASSIST_BRIDGE_PORT=0` and `PORT=0`: bind an ephemeral port on `127.0.0.1`
+- `ASSIST_BRIDGE_TIMEOUT_MS`: optional CLI execution timeout in ms (used as `250` in the timeout acceptance test)
+
+On startup, `tests/bridge/bridgeHarness.ts` reads stdout for the bound URL
+(`http://127.0.0.1:<actualPort>`) and the one-time Bearer token (labeled
+`token:` / `토큰:` / `Bearer ` / JSON `"token"`). Please ensure `bridge/server.ts`
+supports port `0`, honors `ASSIST_BRIDGE_CLI` and `ASSIST_BRIDGE_TIMEOUT_MS`,
+and prints the actual bound `127.0.0.1:<port>` and one-time token on stdout.
