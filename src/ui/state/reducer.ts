@@ -83,6 +83,7 @@ function withUpdatedDocument(
   recordHistory = true,
   modifiedPieceId: string | null = state.lastModifiedPieceId,
 ): EditorState {
+  if (document === state.document) return state;
   const evaluated = evaluatePatternDocument(document);
   const pieceErrors = validateDocumentPiecesDoc(document, evaluated);
   const nextHistory = recordHistory ? doCommand(state.history, document) : state.history;
@@ -358,6 +359,24 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       };
     }
     case 'COMMIT_DRAG_DOCUMENT': {
+      const startDoc = state.history.transaction ?? state.document;
+      if (action.document === startDoc) {
+        const nextHistory = cancelTransaction(state.history);
+        const restored = nextHistory.present;
+        const evaluated =
+          restored === state.document ? state.evaluated : evaluatePatternDocument(restored);
+        return {
+          ...state,
+          document: restored,
+          evaluated,
+          pieceErrors:
+            restored === state.document
+              ? state.pieceErrors
+              : validateDocumentPiecesDoc(restored, evaluated),
+          history: nextHistory,
+          dragGhostEvaluated: null,
+        };
+      }
       const withFinal = doCommand(state.history, action.document);
       const nextHistory = commitTransaction(withFinal);
       const selectedPointId = state.selection.kind === 'point' ? state.selection.id : null;
@@ -365,10 +384,18 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         ? state.document.points.find((p) => p.id === selectedPointId)?.pieceId ??
           state.lastModifiedPieceId
         : state.lastModifiedPieceId;
-      const updated = withUpdatedDocument(state, action.document, false, modifiedPiece);
+      const evaluated = evaluatePatternDocument(action.document);
+      const pieceErrors = validateDocumentPiecesDoc(action.document, evaluated);
       return {
-        ...updated,
+        ...state,
+        document: action.document,
+        evaluated,
+        pieceErrors,
+        lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
+        lastModifiedPieceId: modifiedPiece,
         history: nextHistory,
+        notice: null,
+        saveStatus: SaveStatus.Unsaved,
         dragGhostEvaluated: null,
       };
     }
