@@ -751,3 +751,148 @@ body,
   background: var(--accent-soft);
   color: var(--accent);
 }
+
+.pieces-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.pieces-header h2 {
+  margin: 0;
+}
+
+.pieces-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.pieces-guide-toggle {
+  margin-bottom: 8px;
+}
+
+.piece-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.piece-card {
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 7px;
+  background: #fdfcfa;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.piece-card.is-active {
+  border-color: var(--accent);
+  background: #f6fafe;
+}
+
+.piece-card.is-modified {
+  box-shadow: inset 3px 0 0 var(--corrected);
+}
+
+.piece-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.piece-select-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  color: var(--ink);
+  font-size: 12px;
+  text-align: left;
+}
+
+.piece-badges {
+  display: flex;
+  gap: 4px;
+}
+
+.badge-modified {
+  background: #fff7ed;
+  border-color: #fdba74;
+  color: var(--corrected);
+}
+
+.badge-ok {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: var(--success);
+}
+
+.badge-error {
+  background: var(--danger-bg);
+  border-color: #fca5a5;
+  color: var(--danger);
+}
+
+.piece-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.piece-error-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cad-piece-name {
+  fill: var(--ink-muted);
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.cad-piece-label.is-modified .cad-piece-name {
+  fill: var(--corrected);
+}
+
+.measure-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.measure-results {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px;
+  border-radius: 5px;
+  background: #f8f7f3;
+  border: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+
+.measure-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.measure-diff {
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+  color: var(--accent);
+}

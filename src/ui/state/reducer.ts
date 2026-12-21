@@ -12,6 +12,7 @@ import {
   createHistory,
   deletePointDoc,
   deleteSegmentDoc,
+  duplicateDocumentDoc,
   evaluatePatternDocument,
   movePointDoc,
   pushHistory,
@@ -20,6 +21,7 @@ import {
   setPointAxisLockDoc,
   setPointCoordinateDoc,
   undoHistory,
+  validateDocumentPiecesDoc,
 } from '../coreAdapter';
 import { DEFAULT_VIEWPORT } from '../viewport';
 import type { EditorAction, EditorState } from './types';
@@ -42,6 +44,7 @@ export function createBlankDocument(): PatternDocument {
 export function createInitialState(initialDoc?: PatternDocument): EditorState {
   const document = initialDoc ?? createSquareDocument();
   const evaluated = evaluatePatternDocument(document);
+  const pieceErrors = validateDocumentPiecesDoc(document, evaluated);
   return {
     document,
     evaluated,
@@ -49,6 +52,9 @@ export function createInitialState(initialDoc?: PatternDocument): EditorState {
     dragGhostEvaluated: null,
     history: createHistory(),
     notice: null,
+    pieceErrors,
+    lastModifiedPieceId: null,
+    compareSegments: [null, null],
     focusedVariableId: null,
     selection: { kind: 'none' },
     activePieceId: document.pieces[0]?.id ?? null,
@@ -68,13 +74,17 @@ function withUpdatedDocument(
   state: EditorState,
   document: PatternDocument,
   recordHistory = true,
+  modifiedPieceId: string | null = state.lastModifiedPieceId,
 ): EditorState {
   const evaluated = evaluatePatternDocument(document);
+  const pieceErrors = validateDocumentPiecesDoc(document, evaluated);
   return {
     ...state,
     document,
     evaluated,
+    pieceErrors,
     lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
+    lastModifiedPieceId: modifiedPieceId,
     history: recordHistory ? pushHistory(state.history, state.document) : state.history,
     notice: null,
     saveStatus: SaveStatus.Unsaved,
@@ -132,7 +142,10 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         ...state,
         document: action.document,
         evaluated,
+        pieceErrors: validateDocumentPiecesDoc(action.document, evaluated),
         lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
+        lastModifiedPieceId: null,
+        compareSegments: [null, null],
         history: createHistory(),
         notice: null,
         selection: { kind: 'none' },
@@ -148,7 +161,10 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         ...state,
         document: blank,
         evaluated,
+        pieceErrors: [],
         lastValidEvaluated: evaluated,
+        lastModifiedPieceId: null,
+        compareSegments: [null, null],
         history: createHistory(),
         notice: null,
         selection: { kind: 'none' },
@@ -322,7 +338,12 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     }
     case 'COMMIT_DRAG_DOCUMENT': {
       const nextHistory = commitHistoryTransaction(state.history, action.document);
-      const updated = withUpdatedDocument(state, action.document, false);
+      const selectedPointId = state.selection.kind === 'point' ? state.selection.id : null;
+      const modifiedPiece = selectedPointId
+        ? state.document.points.find((p) => p.id === selectedPointId)?.pieceId ??
+          state.lastModifiedPieceId
+        : state.lastModifiedPieceId;
+      const updated = withUpdatedDocument(state, action.document, false, modifiedPiece);
       return {
         ...updated,
         history: nextHistory,
@@ -336,20 +357,31 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         ...state,
         document: restored,
         evaluated,
+        pieceErrors: validateDocumentPiecesDoc(restored, evaluated),
         history: { ...state.history, transactionStart: null },
         dragGhostEvaluated: null,
       };
     }
-    case 'UPDATE_POINT_COORD':
+    case 'UPDATE_POINT_COORD': {
+      const pieceId =
+        state.document.points.find((p) => p.id === action.pointId)?.pieceId ?? state.lastModifiedPieceId;
       return withUpdatedDocument(
         state,
         setPointCoordinateDoc(state.document, action.pointId, action.axis, action.coordinate),
+        true,
+        pieceId,
       );
-    case 'RESET_POINT_OFFSET':
+    }
+    case 'RESET_POINT_OFFSET': {
+      const pieceId =
+        state.document.points.find((p) => p.id === action.pointId)?.pieceId ?? state.lastModifiedPieceId;
       return withUpdatedDocument(
         state,
         resetPointOffsetDoc(state.document, action.pointId, action.axis),
+        true,
+        pieceId,
       );
+    }
     case 'TOGGLE_AXIS_LOCK':
       return withUpdatedDocument(
         state,
@@ -357,9 +389,15 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       );
     case 'NUDGE_SELECTED_POINT': {
       if (state.selection.kind !== 'point') return state;
+      const selectedPointId = state.selection.id;
+      const pieceId =
+        state.document.points.find((p) => p.id === selectedPointId)?.pieceId ??
+        state.lastModifiedPieceId;
       return withUpdatedDocument(
         state,
-        movePointDoc(state.document, state.selection.id, action.delta),
+        movePointDoc(state.document, selectedPointId, action.delta),
+        true,
+        pieceId,
       );
     }
     case 'DELETE_POINT': {
@@ -388,6 +426,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         ...state,
         document: undone.document,
         evaluated,
+        pieceErrors: validateDocumentPiecesDoc(undone.document, evaluated),
         lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
         history: undone.history,
         dragGhostEvaluated: null,
@@ -403,6 +442,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         ...state,
         document: redone.document,
         evaluated,
+        pieceErrors: validateDocumentPiecesDoc(redone.document, evaluated),
         lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
         history: redone.history,
         dragGhostEvaluated: null,
@@ -441,6 +481,96 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         return { ...state, selection: { kind: 'segment', id: field.id }, focusedVariableId: null };
       }
       return { ...state, selection: { kind: 'piece', id: field.id }, activePieceId: field.id, focusedVariableId: null };
+    }
+    case 'JUMP_TO_GEOMETRY_ERROR': {
+      const { field, error } = action.error;
+      let nextViewport = state.viewport;
+      if ('at' in error && error.at && field.kind === 'piece') {
+        const piece = state.document.pieces.find((p) => p.id === field.id);
+        if (piece) {
+          const worldX = piece.placement.x + error.at.x;
+          const worldY = piece.placement.y + error.at.y;
+          nextViewport = {
+            ...state.viewport,
+            originX: worldX - 160 / state.viewport.pxPerMm,
+            originY: worldY - 120 / state.viewport.pxPerMm,
+          };
+        }
+      }
+      return {
+        ...state,
+        viewport: nextViewport,
+        activePieceId: field.kind === 'piece' ? field.id : state.activePieceId,
+        selection: field.kind === 'piece' ? { kind: 'piece', id: field.id } : state.selection,
+      };
+    }
+    case 'RENAME_PIECE':
+      return withUpdatedDocument(state, {
+        ...state.document,
+        pieces: state.document.pieces.map((p) =>
+          p.id === action.pieceId ? { ...p, name: action.name } : p,
+        ),
+      });
+    case 'MOVE_PIECE':
+      return withUpdatedDocument(state, {
+        ...state.document,
+        pieces: state.document.pieces.map((p) =>
+          p.id === action.pieceId ? { ...p, placement: action.placement } : p,
+        ),
+      });
+    case 'SET_CENTERLINE':
+      return withUpdatedDocument(state, {
+        ...state.document,
+        pieces: state.document.pieces.map((p) =>
+          p.id === action.pieceId ? { ...p, centerlineSegmentId: action.segmentId } : p,
+        ),
+        segments: state.document.segments.map((s) => {
+          if (s.pieceId !== action.pieceId) return s;
+          if (s.id === action.segmentId) return { ...s, role: SegmentRole.Centerline };
+          if (s.role === SegmentRole.Centerline) return { ...s, role: SegmentRole.Outline };
+          return s;
+        }),
+      });
+    case 'UPDATE_SEGMENT_ROLE':
+      return withUpdatedDocument(state, {
+        ...state.document,
+        segments: state.document.segments.map((s) =>
+          s.id === action.segmentId ? { ...s, role: action.role } : s,
+        ),
+      });
+    case 'TOGGLE_DISPLAY_UNIT': {
+      const nextUnit = state.document.displayUnit === 'mm' ? 'cm' : 'mm';
+      return {
+        ...state,
+        document: { ...state.document, displayUnit: nextUnit },
+      };
+    }
+    case 'DUPLICATE_DOCUMENT': {
+      const duplicated = duplicateDocumentDoc(state.document);
+      const evaluated = evaluatePatternDocument(duplicated);
+      return {
+        ...state,
+        document: duplicated,
+        evaluated,
+        pieceErrors: validateDocumentPiecesDoc(duplicated, evaluated),
+        lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
+        lastModifiedPieceId: null,
+        compareSegments: [null, null],
+        history: createHistory(),
+        selection: { kind: 'none' },
+        activePieceId: duplicated.pieces[0]?.id ?? null,
+        notice: { kind: 'info', message: `문서를 복제했습니다: ${duplicated.meta.title}` },
+        saveStatus: SaveStatus.Unsaved,
+      };
+    }
+    case 'SET_COMPARE_SEGMENTS':
+      return { ...state, compareSegments: action.segmentIds };
+    case 'PICK_COMPARE_SEGMENT': {
+      const [first, second] = state.compareSegments;
+      if (!first || second) {
+        return { ...state, compareSegments: [action.segmentId, null] };
+      }
+      return { ...state, compareSegments: [first, action.segmentId] };
     }
   }
 }

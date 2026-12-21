@@ -11,6 +11,7 @@ import {
 import type {
   Coordinate,
   CubicBezier,
+  DocumentError,
   EvaluatedDocument,
   GeometryError,
   Id,
@@ -33,6 +34,13 @@ import {
   redoHistory,
   undoHistory,
 } from './workarounds/historyWorkaround';
+import type { SegmentComparison } from './workarounds/pieceWorkaround';
+import {
+  compareSegmentsWorkaround,
+  duplicateDocumentWorkaround,
+  formatDisplayLength,
+  validateDocumentPiecesWorkaround,
+} from './workarounds/pieceWorkaround';
 import {
   movePointWorkaround,
   resetOffsetWorkaround,
@@ -163,15 +171,36 @@ export function writeDxfDoc(
   }
 }
 
-export type { DocumentHistory, SnapOptions, SnapTarget };
+export type { DocumentHistory, SegmentComparison, SnapOptions, SnapTarget };
 export {
   beginHistoryTransaction,
   commitHistoryTransaction,
   createHistory,
+  formatDisplayLength,
   pushHistory,
   redoHistory,
   undoHistory,
 };
+
+export function validateDocumentPiecesDoc(
+  document: PatternDocument,
+  evaluated: EvaluatedDocument,
+): DocumentError[] {
+  return validateDocumentPiecesWorkaround(document, evaluated);
+}
+
+export function duplicateDocumentDoc(document: PatternDocument): PatternDocument {
+  return duplicateDocumentWorkaround(document);
+}
+
+export function compareSegmentsDoc(
+  document: PatternDocument,
+  evaluated: EvaluatedDocument,
+  segAId: Id,
+  segBId: Id,
+): SegmentComparison | null {
+  return compareSegmentsWorkaround(document, evaluated, segAId, segBId);
+}
 
 export function deletePointDoc(
   document: PatternDocument,
