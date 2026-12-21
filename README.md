@@ -4,6 +4,10 @@
 
 A browser-based CAD tool for drafting sewing patterns on the Mac. Body measurements drive formulas, and the corrections you make by hand are stored separately from those formulas. Change a size and your hand-tuned lines keep their adjustments instead of being redrawn from scratch.
 
+![Circle part of the pattern with the pen, ask in plain words, preview and apply](docs/demo/area-edit.gif)
+
+*Area-select editing: circle the hem side point, type "밑단 옆점을 5 mm 바깥으로" (move the hem side point 5 mm outward), preview, apply. [MP4](docs/demo/area-edit.mp4)*
+
 > **Status: early development (v0.1).** The calculation and file-format core is implemented and tested. The editor UI is being built. Nothing has been verified yet in a real Safari/Chrome session, in an external DXF viewer, or on a physical printer. The bundled skirt is a **practice pattern** for checking calculations, not a validated block for sewing.
 
 ## Why
@@ -58,6 +62,8 @@ npm run assist-bridge   # listens on 127.0.0.1:8787 and prints a one-time token
 ```
 
 In the editor open the pen tool's settings, paste the token and press 연결 확인 (check connection). The bridge runs `claude -p` with no tools for each request; no API key is needed. See [bridge/README.md](bridge/README.md).
+
+On macOS, `scripts/mac-app/make-mac-app.sh --dock` builds `~/Applications/sewing-pattern-cad.app` and adds it to the Dock. The app starts the editor and the bridge, then opens the editor in a Chrome app window with the token already filled in.
 
 Other scripts: `npm run test`, `npm run typecheck`, `npm run lint`, `npm run build`.
 
