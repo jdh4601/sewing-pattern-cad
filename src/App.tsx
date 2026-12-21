@@ -11,6 +11,7 @@ import { Pieces } from './components/Pieces';
 import { PrintHelp } from './components/PrintHelp';
 import { RecoveryDialog } from './components/RecoveryDialog';
 import { Toolbar } from './components/Toolbar';
+import { shouldShowWelcomeOnStart, Welcome } from './components/Welcome';
 import { createSquareDocument } from './model/samples';
 import type { RecoverySnapshot } from './ui/coreAdapter';
 import {
@@ -40,6 +41,7 @@ export function App() {
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [showPrintHelp, setShowPrintHelp] = useState(false);
+  const [showWelcome, setShowWelcome] = useState(() => shouldShowWelcomeOnStart());
 
   useEffect(() => {
     let active = true;
@@ -198,6 +200,14 @@ export function App() {
             onClick={() => setShowPrintHelp(true)}
           >
             인쇄 안내
+          </button>
+          <button
+            type="button"
+            className="btn"
+            aria-label="시작 안내 열기"
+            onClick={() => setShowWelcome(true)}
+          >
+            시작 안내
           </button>
           <span className="badge">단위: {state.document.displayUnit}</span>
         </div>
@@ -386,6 +396,20 @@ export function App() {
       )}
 
       {showPrintHelp && <PrintHelp onClose={() => setShowPrintHelp(false)} />}
+
+      {showWelcome && (
+        <Welcome
+          onStartPractice={() => {
+            dispatch({ type: 'LOAD_DOCUMENT', document: createSkirtPracticeDocument() });
+            setShowWelcome(false);
+          }}
+          onStartBlank={() => {
+            dispatch({ type: 'NEW_BLANK_DOCUMENT' });
+            setShowWelcome(false);
+          }}
+          onClose={() => setShowWelcome(false)}
+        />
+      )}
 
       {recoverySnapshot && (
         <RecoveryDialog
