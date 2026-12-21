@@ -27,3 +27,7 @@ Per the integrator decision for Task 23 (`DOCUMENT_VERSION = 2`, `annotations` k
 - `src/model/samples.ts`: added `annotations: []` to `createSquareDocument()` so round-trip equality with `parseDocument(serializeDocument(doc))` passes.
 - `src/components/FileMenu.test.tsx`: updated expected version `1` → `2` (lines 16 and 20 only).
 - `tests/acceptance/file.test.ts`: updated expected migrated v1 load result (`version: 2, annotations: []`) and unsupported-version fixture (`version: 3`).
+
+## Task 27 (`@anthropic-ai/sdk` transitive deps in worktree `node_modules`)
+
+In this worktree, `node_modules/@anthropic-ai/sdk` (1.23.0) is present without its transitive dependencies from `package-lock.json` (`@opentelemetry/api`, `standardwebhooks`, `json-schema-to-ts`). `src/ai/assistClient.ts` imports error classes from `@anthropic-ai/sdk/core/error` and lazy-imports `@anthropic-ai/sdk` when constructing a real browser client (which also avoids bundling the SDK on initial load when AI Assist is off). Please ensure `npm ci` has been run on `main` before UI imports `createClaudeAssistClient` into the app bundle.
