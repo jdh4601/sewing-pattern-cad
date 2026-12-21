@@ -1,4 +1,4 @@
-# pattern-cad — 개발 계획
+# sewing-pattern-cad — 개발 계획
 
 [제품 요구사항 정의서](PRD.md) · 초안 0.1
 

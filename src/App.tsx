@@ -53,7 +53,7 @@ export function App() {
     <div className="editor-shell">
       <header className="topbar" aria-label="상단 도구 모음">
         <div className="topbar-brand">
-          <span>pattern-cad</span>
+          <span>sewing-pattern-cad</span>
           <span className="topbar-title">{state.document.meta.title}</span>
           {state.document.meta.practiceOnly && (
             <span className="badge badge-practice">연습용</span>

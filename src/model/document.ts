@@ -1,5 +1,5 @@
 /**
- * Shared document contract for pattern-cad.
+ * Shared document contract for sewing-pattern-cad.
  *
  * Owned by the integrator. Dev, UI and QA agents must not edit this file
  * directly: request a change in docs/contract-requests.md instead, because
@@ -10,7 +10,7 @@
  * placement only moves it on the sheet and never changes measurements.
  */
 
-export const DOCUMENT_FORMAT = 'pattern-cad' as const;
+export const DOCUMENT_FORMAT = 'sewing-pattern-cad' as const;
 export const DOCUMENT_VERSION = 1 as const;
 
 export type Id = string;

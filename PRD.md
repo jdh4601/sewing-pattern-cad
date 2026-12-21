@@ -1,4 +1,4 @@
-# pattern-cad — 제품 요구사항 정의서
+# sewing-pattern-cad — 제품 요구사항 정의서
 
 **초안 0.1 · Mac용 웹 패턴 CAD**　[개발 계획과 작업 목록](PLAN.md)
 
