@@ -20,6 +20,7 @@ import type { ConnectMode, Selection, SnapSettings } from '../ui/state/types';
 import { ToolKind } from '../ui/state/types';
 import type { Viewport } from '../ui/viewport';
 import {
+  computeDocumentBounds,
   computeViewBox,
   fitBoundsInViewport,
   pickRulerSteps,
@@ -38,6 +39,7 @@ interface BoardProps {
   lastModifiedPieceId?: Id | null;
   compareSegments?: readonly [Id | null, Id | null];
   viewport: Viewport;
+  fitRequestId?: number;
   selection: Selection;
   tool?: ToolKind;
   snapSettings?: SnapSettings;
@@ -134,6 +136,7 @@ export function Board({
   lastModifiedPieceId = null,
   compareSegments = [null, null],
   viewport,
+  fitRequestId = 0,
   selection,
   tool = ToolKind.Select,
   snapSettings = { endpoint: true, midpoint: true, grid: true, gridStepMm: 10 },
@@ -157,11 +160,29 @@ export function Board({
   const dragRef = useRef<PointDragSession | null>(null);
   const panRef = useRef<MousePanSession | null>(null);
   const viewportRef = useRef<Viewport>(viewport);
+  const lastFittedRef = useRef<{ requestId: number; width: number; height: number } | null>(null);
   const [size, setSize] = useState({ width: 760, height: 520 });
 
   useEffect(() => {
     viewportRef.current = viewport;
   }, [viewport]);
+
+  useEffect(() => {
+    if (!onViewportChange || fitRequestId <= 0) return;
+    const prev = lastFittedRef.current;
+    if (
+      prev &&
+      prev.requestId === fitRequestId &&
+      prev.width === size.width &&
+      prev.height === size.height
+    ) {
+      return;
+    }
+    lastFittedRef.current = { requestId: fitRequestId, width: size.width, height: size.height };
+    const evalForFit = evaluated.errors.length > 0 ? lastValidEvaluated : evaluated;
+    const bounds = computeDocumentBounds(document, evalForFit);
+    onViewportChange(fitBoundsInViewport(bounds, size.width, size.height));
+  }, [document, evaluated, fitRequestId, lastValidEvaluated, onViewportChange, size.height, size.width]);
 
   useEffect(() => {
     const svg = svgRef.current;
@@ -308,26 +329,8 @@ export function Board({
 
   const handleFitView = () => {
     if (!onViewportChange) return;
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const point of document.points) {
-      const piece = pieceById.get(point.pieceId);
-      const resolved = activeEval.points.get(point.id);
-      if (!piece || !resolved) continue;
-      const x = piece.placement.x + resolved.x.value;
-      const y = piece.placement.y + resolved.y.value;
-      minX = Math.min(minX, x);
-      minY = Math.min(minY, y);
-      maxX = Math.max(maxX, x);
-      maxY = Math.max(maxY, y);
-    }
-    if (!Number.isFinite(minX)) {
-      onViewportChange(fitBoundsInViewport({ minX: 0, minY: 0, maxX: 200, maxY: 200 }, size.width, size.height));
-      return;
-    }
-    onViewportChange(fitBoundsInViewport({ minX, minY, maxX, maxY }, size.width, size.height));
+    const bounds = computeDocumentBounds(document, activeEval);
+    onViewportChange(fitBoundsInViewport(bounds, size.width, size.height));
   };
 
   return (

@@ -24,7 +24,7 @@ import {
   undo,
   validateDocumentPiecesDoc,
 } from '../coreAdapter';
-import { DEFAULT_VIEWPORT } from '../viewport';
+import { computeDocumentBounds, DEFAULT_VIEWPORT, fitBoundsInViewport } from '../viewport';
 import type { EditorAction, EditorState } from './types';
 import { SaveStatus, ToolKind } from './types';
 
@@ -60,6 +60,7 @@ export function createInitialState(initialDoc?: PatternDocument): EditorState {
     selection: { kind: 'none' },
     activePieceId: document.pieces[0]?.id ?? null,
     viewport: DEFAULT_VIEWPORT,
+    fitRequestId: 1,
     tool: ToolKind.Select,
     snapSettings: { endpoint: true, midpoint: true, grid: true, gridStepMm: 10 },
     connectMode: 'connect',
@@ -140,6 +141,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
   switch (action.type) {
     case 'LOAD_DOCUMENT': {
       const evaluated = evaluatePatternDocument(action.document);
+      const bounds = computeDocumentBounds(action.document, evaluated);
       return {
         ...state,
         document: action.document,
@@ -152,6 +154,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         notice: null,
         selection: { kind: 'none' },
         activePieceId: action.document.pieces[0]?.id ?? null,
+        viewport: fitBoundsInViewport(bounds, 760, 520),
+        fitRequestId: state.fitRequestId + 1,
         draftPointIds: [],
         saveStatus: SaveStatus.Saved,
       };
@@ -171,6 +175,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         notice: null,
         selection: { kind: 'none' },
         activePieceId: blank.pieces[0]?.id ?? null,
+        viewport: DEFAULT_VIEWPORT,
+        fitRequestId: state.fitRequestId + 1,
         draftPointIds: [],
         saveStatus: SaveStatus.Saved,
       };
@@ -575,6 +581,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case 'DUPLICATE_DOCUMENT': {
       const duplicated = duplicateDocumentDoc(state.document);
       const evaluated = evaluatePatternDocument(duplicated);
+      const bounds = computeDocumentBounds(duplicated, evaluated);
       return {
         ...state,
         document: duplicated,
@@ -586,6 +593,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         history: createHistory(duplicated),
         selection: { kind: 'none' },
         activePieceId: duplicated.pieces[0]?.id ?? null,
+        viewport: fitBoundsInViewport(bounds, 760, 520),
+        fitRequestId: state.fitRequestId + 1,
         notice: { kind: 'info', message: `문서를 복제했습니다: ${duplicated.meta.title}` },
         saveStatus: SaveStatus.Unsaved,
       };

@@ -34,17 +34,19 @@ body,
 
 .editor-shell {
   display: grid;
-  grid-template-rows: 44px 1fr 28px;
+  grid-template-rows: auto 1fr 28px;
   height: 100%;
   overflow: hidden;
 }
 
 .topbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 0 12px;
+  gap: 6px 12px;
+  padding: 6px 12px;
+  min-height: 44px;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border);
 }
@@ -54,12 +56,35 @@ body,
   align-items: center;
   gap: 8px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.topbar-app-name {
+  white-space: nowrap;
 }
 
 .topbar-title {
   font-size: 13px;
   color: var(--ink-muted);
   font-weight: 500;
+  white-space: nowrap;
+}
+
+.topbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.topbar-group {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
 }
 
 .badge {
@@ -72,6 +97,8 @@ body,
   border: 1px solid var(--border);
   background: #fff;
   color: var(--ink-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .badge-practice {
@@ -85,6 +112,12 @@ body,
   grid-template-columns: 260px 1fr 290px;
   min-height: 0;
   overflow: hidden;
+}
+
+@media (max-width: 1200px) {
+  .editor-body {
+    grid-template-columns: 224px 1fr 252px;
+  }
 }
 
 .panel-left,
@@ -306,12 +339,15 @@ body,
   font-size: 11px;
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow-x: auto;
 }
 
 .statusbar-group {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .btn {
@@ -324,6 +360,8 @@ body,
   background: #fff;
   color: var(--ink);
   font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 }
 
@@ -635,7 +673,9 @@ body,
 .download-inline {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .checkbox-inline {
@@ -644,6 +684,8 @@ body,
   gap: 4px;
   font-size: 12px;
   color: var(--ink-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 }
 
@@ -912,7 +954,9 @@ body,
 .file-menu {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .modal-backdrop {

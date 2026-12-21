@@ -20,13 +20,18 @@ export function beginPointDrag(
   };
 }
 
+function cleanDelta(value: number): number {
+  const rounded = Math.round(value * 1e6) / 1e6;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
 export function applyPointDragDelta(
   session: PointDragSession,
   currentDocPoint: Vec2,
 ): PatternDocument {
   const delta: Vec2 = {
-    x: currentDocPoint.x - session.startDocPoint.x,
-    y: currentDocPoint.y - session.startDocPoint.y,
+    x: cleanDelta(currentDocPoint.x - session.startDocPoint.x),
+    y: cleanDelta(currentDocPoint.y - session.startDocPoint.y),
   };
   return movePointDoc(session.startDocument, session.pointId, delta);
 }
