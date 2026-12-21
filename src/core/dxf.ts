@@ -10,7 +10,7 @@ type Tags = (string | number)[];
 
 function header(check: boolean): Tags {
   const layers = ['0', 'OUTLINE', 'GUIDE', 'CENTERLINE'];
-  if (check) layers.push('CHECK');
+  if (check) layers.push('CHECK_100MM');
   return [
     0, 'SECTION', 2, 'HEADER', 9, '$ACADVER', 1, 'AC1009',
     9, '$INSUNITS', 70, 4, 9, '$MEASUREMENT', 70, 1, 0, 'ENDSEC',
@@ -33,7 +33,7 @@ function polyline(tags: Tags, layer: string, points: Vec2[], placement: Vec2) {
 
 function checks(tags: Tags) {
   for (const [x,y] of [[100,0],[0,100]] as const) {
-    tags.push(0, 'LINE', 8, 'CHECK', 10, -120, 20, 20, 30, 0, 11, -120+x, 21, 20+y, 31, 0);
+    tags.push(0, 'LINE', 8, 'CHECK_100MM', 10, -120, 20, 20, 30, 0, 11, -120+x, 21, 20+y, 31, 0);
   }
 }
 
