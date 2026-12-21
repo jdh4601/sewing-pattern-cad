@@ -2,7 +2,7 @@
 
 Web pattern CAD for Mac (Safari, Chrome). Read `PRD.md`, `PLAN.md` and your brief in `docs/agents/<role>.md` first; task numbers (01–21) and checkpoints (A–G) below refer to PLAN.md §8.
 
-Stack: Vite + React 19 + TypeScript (strict) + Vitest + ESLint. SVG rendering. Everything runs in the browser; no server, no network calls, no analytics (PRD R10).
+Stack: Vite + React 19 + TypeScript (strict) + Vitest + ESLint. SVG rendering. Everything runs in the browser; no remote server, no analytics (PRD R10). The only exception is the optional local bridge (`bridge/`, PRD §7.3 v0.3) that the user starts on their own Mac; it listens on 127.0.0.1 only and runs the Claude Code CLI.
 
 ## Team and file ownership
 
@@ -11,9 +11,9 @@ Several agents work in parallel, each in its own git worktree and branch. **Only
 | Role | Branch | Owns |
 |---|---|---|
 | Integrator (Claude) | `main` | `src/model/`, `src/main.tsx`, configs, `package.json`, `AGENTS.md`, `PLAN.md`, `PRD.md` |
-| Dev (GPT Astra → Claude Sonnet) | `agent/dev` | `src/core/**` (pure TS, no React, no DOM) and `src/ai/**` (Claude API client) incl. colocated `*.test.ts` |
+| Dev (Gemini 4 Neon) | `agent/dev` | `src/core/**` (pure TS, no React, no DOM), `src/ai/**` (bridge client) and `bridge/**` (local Node bridge, no npm dependencies) incl. colocated tests |
 | UI (Gemini 4 Neon) | `agent/ui` | `src/App.tsx`, `src/components/**`, `src/ui/**` (React, state, hooks, styles) incl. colocated tests |
-| QA (Sol → Claude Sonnet) | `agent/qa` | `tests/**`, `fixtures/**`, `docs/checks/**` |
+| QA (Gemini 4 Neon) | `agent/qa` | `tests/**`, `fixtures/**`, `docs/checks/**` |
 
 - Need a change in a file you do not own (types in `src/model/document.ts`, a new dependency, a core function signature)? Append a request to `docs/contract-requests/<your-role>.md` in your branch, explain why, and continue with a local workaround. The integrator decides and merges.
 - `src/core/*.ts` stubs throw `NotImplementedError`. Their exported signatures are the contract: Dev implements them; UI and QA code against them. Dev may add new exports; changing an existing signature needs a contract request.

@@ -173,15 +173,29 @@
 
 | 완료 | 작업과 합격 조건 | 담당 | 선행 | 예상 파일 |
 |---|---|---|---|---|
-| [ ] 22 | 문서 버전 2 계약: 메모(`Annotation`) 타입, 영역 지정 명령과 결과 타입, 계산 함수 시그니처를 확정한다. | 통합 | 없음 | src/model/document.ts, src/core/assist/*.ts 스텁 |
-| [ ] 23 | 버전 1 → 2 자동 변환, 메모 저장·불러오기 왕복, 알 수 없는 버전 거부를 유지한다. | Dev | 22 | import.ts, format.ts, migrate.ts |
-| [ ] 24 | 동그라미 안 요소 찾기: 점·선·곡선 포함 판정, 확대율 무관, 빈 영역이면 가장 가까운 선 제안. | Dev | 22 | assist/lasso.ts |
-| [ ] 25 | 명령 검증과 미리보기: 허용 명령만 통과, 잠긴 축·참조 중인 점 차단, 바뀌는 값 목록과 다음 문서 생성. 적용은 실행 취소 한 단계. | Dev | 22 | assist/commands.ts, assist/preview.ts |
-| [ ] 26 | 모델에 보낼 문맥 생성: 후보·참조 요소 설명, 치수 값 제외, 전송 본문 미리보기 문자열. | Dev | 22 | assist/context.ts |
-| [ ] 27 | Claude 연결: 도구 정의(strict), 요청·응답 처리, 되묻기 횟수 제한, 거절·네트워크·키 오류 구분. 클라이언트는 주입 가능해 테스트에서 가짜로 바꾼다. | Dev | 25, 26 | src/ai/assistClient.ts, src/ai/tools.ts |
-| [ ] 28 | 영역 지정 도구: 노란 동그라미 그리기, 후보 강조와 번호 표시. | UI | 24 | ui/lasso.ts, components/LassoOverlay.tsx |
-| [ ] 29 | 말풍선: 입력(한글 조합 보호), 질문과 선택 버튼, 미리보기와 적용·취소, 전송 내용 보기, 메모로 남기기. | UI | 25, 27 | components/AssistBubble.tsx |
-| [ ] 30 | 설정과 메모 목록: API 키 입력(세션/유지), 기능 켜기, 메모 이동·재실행·해결. | UI | 23, 29 | components/AssistSettings.tsx, components/Notes.tsx |
-| [ ] 31 | 독립 검증: 치마 표본 점 이름과 버전 2, 요청 20개 평가 표본과 가짜 응답, 개인정보 테스트, 전체 흐름 인수 테스트. | QA | 22 | fixtures/, tests/acceptance/assist/ |
+| [x] 22 | 문서 버전 2 계약: 메모(`Annotation`) 타입, 영역 지정 명령과 결과 타입, 계산 함수 시그니처를 확정한다. | 통합 | 없음 | src/model/document.ts, src/core/assist/*.ts 스텁 |
+| [x] 23 | 버전 1 → 2 자동 변환, 메모 저장·불러오기 왕복, 알 수 없는 버전 거부를 유지한다. | Dev | 22 | import.ts, format.ts, migrate.ts |
+| [x] 24 | 동그라미 안 요소 찾기: 점·선·곡선 포함 판정, 확대율 무관, 빈 영역이면 가장 가까운 선 제안. | Dev | 22 | assist/lasso.ts |
+| [x] 25 | 명령 검증과 미리보기: 허용 명령만 통과, 잠긴 축·참조 중인 점 차단, 바뀌는 값 목록과 다음 문서 생성. 적용은 실행 취소 한 단계. | Dev | 22 | assist/commands.ts, assist/preview.ts |
+| [x] 26 | 모델에 보낼 문맥 생성: 후보·참조 요소 설명, 치수 값 제외, 전송 본문 미리보기 문자열. | Dev | 22 | assist/context.ts |
+| [x] 27 | Claude 연결: 도구 정의(strict), 요청·응답 처리, 되묻기 횟수 제한, 거절·네트워크·키 오류 구분. 클라이언트는 주입 가능해 테스트에서 가짜로 바꾼다. | Dev | 25, 26 | src/ai/assistClient.ts, src/ai/tools.ts |
+| [x] 28 | 영역 지정 도구: 노란 동그라미 그리기, 후보 강조와 번호 표시. | UI | 24 | ui/lasso.ts, components/LassoOverlay.tsx |
+| [x] 29 | 말풍선: 입력(한글 조합 보호), 질문과 선택 버튼, 미리보기와 적용·취소, 전송 내용 보기, 메모로 남기기. | UI | 25, 27 | components/AssistBubble.tsx |
+| [x] 30 | 설정과 메모 목록: API 키 입력(세션/유지), 기능 켜기, 메모 이동·재실행·해결. | UI | 23, 29 | components/AssistSettings.tsx, components/Notes.tsx |
+| [x] 31 | 독립 검증: 치마 표본 점 이름과 버전 2, 요청 20개 평가 표본과 가짜 응답, 개인정보 테스트, 전체 흐름 인수 테스트. | QA | 22 | fixtures/, tests/acceptance/assist/ |
 
 - [ ] **점검 H**　키 없이 기존 기능이 그대로인지, 가짜 응답으로 20개 요청 흐름이 통과하는지, 실제 키로 수동 평가를 했는지 기록한다.
+
+## 10. 후속 체크리스트: 로컬 CLI 브리지로 전환
+
+[PRD 7.3](PRD.md)의 0.3 결정을 구현한다. API 키와 Anthropic SDK를 없애고, 사용자가 켠 로컬 브리지가 Claude Code CLI(`claude -p`)를 실행한다. 테스트는 CLI를 가짜 실행 파일로 바꿔 결정적으로 돌린다.
+
+| 완료 | 작업과 합격 조건 | 담당 | 선행 | 예상 파일 |
+|---|---|---|---|---|
+| [ ] 32 | 로컬 브리지: `127.0.0.1` 전용, 시작할 때 일회용 토큰 출력, 토큰·Origin 검사, CORS는 편집기 주소만 허용, 본문 크기 제한, 요청마다 `claude -p`를 인자 배열로 실행(셸 미사용, 요청은 표준 입력), 시간 제한, 응답 JSON 재검증, 오류 코드 구분. 실행 파일 경로는 주입 가능. | Dev | 없음 | bridge/server.mjs, bridge/*.test.ts |
+| [ ] 33 | 브라우저 쪽 클라이언트 교체: `createBridgeAssistClient({ url, token })`, 오류 코드(no-bridge, auth, timeout, cli-error, invalid-reply), Anthropic SDK 사용 제거, 문맥에 바깥 방향 부호 추가, 선택 요소에 맞는 예시 요청 문구 생성 함수. | Dev | 32 | src/ai/assistClient.ts, src/core/assist/context.ts, src/core/assist/example.ts |
+| [ ] 34 | 설정과 말풍선: API 키 입력을 브리지 주소·토큰 입력과 연결 확인 버튼으로 교체, 말풍선에 예시 문구 하나(누르면 입력란에 채움), 브리지 꺼짐 안내는 한 줄. | UI | 33 | AssistSettings.tsx, AssistBubble.tsx, assistSettings.ts |
+| [ ] 35 | 독립 검증: 토큰 없는 요청·다른 Origin 거부, 셸 문자 주입 무해, 가짜 CLI로 20개 요청 흐름, 전송 본문에 치수 값 없음, 브리지 꺼짐에도 편집 동작. | QA | 32 | tests/acceptance/assist/, tests/bridge/ |
+| [ ] 36 | 통합: `assist-bridge` 스크립트, `@anthropic-ai/sdk` 의존성 제거, README 사용법. | 통합 | 32–35 | package.json, README*.md |
+
+- [ ] **점검 I**　실제 `claude -p`로 연습 패턴에서 동그라미→요청→미리보기→적용을 확인하고 데모 영상을 찍는다.
