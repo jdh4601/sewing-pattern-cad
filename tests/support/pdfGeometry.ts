@@ -1,12 +1,17 @@
 import { decodePDFRawStream, PDFArray, PDFDocument, PDFName, PDFNumber, PDFRawStream } from 'pdf-lib';
 import type { PDFPage } from 'pdf-lib';
-import type { Vec2 } from '../../src/model/document';
+import type { CubicBezier, Vec2 } from '../../src/model/document';
 
 type Matrix = readonly [number, number, number, number, number, number];
 
 interface Line {
   from: Vec2;
   to: Vec2;
+}
+
+interface ClipWindow {
+  min: Vec2;
+  max: Vec2;
 }
 
 const identity: Matrix = [1, 0, 0, 1, 0, 0];
@@ -47,7 +52,10 @@ function operand(values: readonly number[], fromEnd: number): number {
 
 class PathReader {
   readonly lines: Line[] = [];
+  readonly curves: CubicBezier[] = [];
+  readonly clips: ClipWindow[] = [];
   private path: Line[] = [];
+  private cubics: CubicBezier[] = [];
   private readonly stack: Matrix[] = [];
   private matrix = identity;
   private start?: Vec2;
@@ -68,6 +76,16 @@ class PathReader {
     this.cursor = to;
   }
 
+  private cubic(values: readonly number[]) {
+    const p0 = this.cursor;
+    if (!p0) throw new Error('PDF cubic starts without a current point');
+    const c1 = apply(this.matrix, operand(values, 6), operand(values, 5));
+    const c2 = apply(this.matrix, operand(values, 4), operand(values, 3));
+    const p3 = this.position(values);
+    this.cubics.push({ p0, c1, c2, p3 });
+    this.cursor = p3;
+  }
+
   private rectangle(values: readonly number[]) {
     const x = operand(values, 4), y = operand(values, 3);
     const width = operand(values, 2), height = operand(values, 1);
@@ -77,14 +95,26 @@ class PathReader {
     }
   }
 
+  private clip() {
+    if (this.path.length !== 4) throw new Error('Expected a rectangular PDF clipping path');
+    const xs = this.path.map(({ from }) => from.x);
+    const ys = this.path.map(({ from }) => from.y);
+    this.clips.push({
+      min: { x: Math.min(...xs), y: Math.min(...ys) },
+      max: { x: Math.max(...xs), y: Math.max(...ys) },
+    });
+  }
+
   private stroke(close: boolean) {
     if (close && this.start) this.line(this.start);
     this.lines.push(...this.path);
+    this.curves.push(...this.cubics);
     this.clear();
   }
 
   private clear() {
     this.path = [];
+    this.cubics = [];
     this.start = undefined;
     this.cursor = undefined;
   }
@@ -101,8 +131,10 @@ class PathReader {
         break;
       case 'm': this.move(this.position(values)); break;
       case 'l': this.line(this.position(values)); break;
-      case 'c': case 'v': case 'y': this.cursor = this.position(values); break;
+      case 'c': this.cubic(values); break;
+      case 'v': case 'y': this.cursor = this.position(values); break;
       case 're': this.rectangle(values); break;
+      case 'W': case 'W*': this.clip(); break;
       case 'h': if (this.start) this.line(this.start); break;
       case 's': case 'b': case 'b*': this.stroke(true); break;
       case 'S': case 'B': case 'B*': this.stroke(false); break;
@@ -111,7 +143,7 @@ class PathReader {
   }
 }
 
-/** Read straight stroked lines in page coordinates independently of the exporter. */
+/** Read stroked paths and rectangular clips in physical PDF points. */
 export async function readPdfGeometry(bytes: Uint8Array) {
   const document = await PDFDocument.load(bytes, { updateMetadata: false });
   return document.getPages().map((page) => {
@@ -133,6 +165,10 @@ export async function readPdfGeometry(bytes: Uint8Array) {
       width: width * userUnit,
       height: height * userUnit,
       lines: reader.lines.map(({ from, to }) => ({ from: scale(from), to: scale(to) })),
+      curves: reader.curves.map(({ p0, c1, c2, p3 }) => ({
+        p0: scale(p0), c1: scale(c1), c2: scale(c2), p3: scale(p3),
+      })),
+      clips: reader.clips.map(({ min, max }) => ({ min: scale(min), max: scale(max) })),
     };
   });
 }

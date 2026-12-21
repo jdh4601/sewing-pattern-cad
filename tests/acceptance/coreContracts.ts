@@ -72,3 +72,42 @@ interface RecoveryModule {
 }
 
 export const recovery = import.meta.glob<RecoveryModule>('/src/core/recovery.ts', { eager: true })['/src/core/recovery.ts'];
+
+interface PrintBounds extends Vec2 {
+  width: number;
+  height: number;
+}
+
+interface PrintTile extends PrintBounds {
+  page: number;
+  row: number;
+  column: number;
+  rows: number;
+  columns: number;
+}
+
+interface TilesModule {
+  tileA4(bounds: PrintBounds): PrintTile[];
+}
+
+interface MarksModule {
+  alignmentMarks(tile: PrintTile): Vec2[];
+}
+
+export const tiles = import.meta.glob<TilesModule>('/src/core/tiles.ts', { eager: true })['/src/core/tiles.ts'];
+export const marks = import.meta.glob<MarksModule>('/src/core/marks.ts', { eager: true })['/src/core/marks.ts'];
+
+interface PdfModule {
+  writeTiledA4Pdf(
+    document: PatternDocument,
+    evaluated: EvaluatedDocument,
+    options: { pieceIds: readonly string[] },
+  ): Promise<Result<Uint8Array, GeometryError>>;
+  writeSinglePagePdf(
+    document: PatternDocument,
+    evaluated: EvaluatedDocument,
+    options: { pieceIds: readonly string[] },
+  ): Promise<Result<Uint8Array, GeometryError>>;
+}
+
+export const pdf = import.meta.glob<PdfModule>('/src/core/pdf.ts', { eager: true })['/src/core/pdf.ts'];

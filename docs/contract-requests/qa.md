@@ -10,8 +10,7 @@ test requires Task 15.
 
 ## PDF and tiled export (16–17)
 
-Please publish the PDF writer and the printable tile bounds in document
-coordinates. QA needs the single-page and A4 export calls to inspect page size
-and the 100 mm check lines, as well as the logical printable rectangles to
-check 10 mm overlap on both axes. The PDF geometry reader is calibrated
-against a sample PDF with known coordinates and graphics transformations.
+The Dev branch published the single-page and tiled writer and the printable
+tile bounds. QA now exercises these exports, measures the resulting PDF page
+sizes and 100 mm lines, and reconstructs the printed A4 clipping windows to
+verify overlap and curve continuity.
