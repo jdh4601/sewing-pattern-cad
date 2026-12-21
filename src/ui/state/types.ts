@@ -8,8 +8,13 @@ import type {
   Variable,
   Vec2,
 } from '../../model/document';
-import type { SnapTarget } from '../coreAdapter';
+import type { DocumentHistory, SnapTarget } from '../coreAdapter';
 import type { Viewport } from '../viewport';
+
+export interface EditorNotice {
+  kind: 'info' | 'error';
+  message: string;
+}
 
 export type ConnectMode = 'connect' | 'align';
 
@@ -50,6 +55,8 @@ export interface EditorState {
   lastValidEvaluated: EvaluatedDocument;
   /** Snapshot evaluated before drag began, shown as dashed previous outline while dragging. */
   dragGhostEvaluated: EvaluatedDocument | null;
+  history: DocumentHistory;
+  notice: EditorNotice | null;
   focusedVariableId: Id | null;
   selection: Selection;
   activePieceId: Id | null;
@@ -94,4 +101,11 @@ export type EditorAction =
   | { type: 'UPDATE_POINT_COORD'; pointId: Id; axis: 'x' | 'y'; coordinate: Coordinate }
   | { type: 'RESET_POINT_OFFSET'; pointId: Id; axis: 'x' | 'y' }
   | { type: 'TOGGLE_AXIS_LOCK'; pointId: Id; axis: 'x' | 'y'; locked: boolean }
+  | { type: 'NUDGE_SELECTED_POINT'; delta: Vec2 }
+  | { type: 'DELETE_POINT'; pointId: Id }
+  | { type: 'DELETE_SEGMENT'; segmentId: Id }
+  | { type: 'UNDO' }
+  | { type: 'REDO' }
+  | { type: 'ESCAPE' }
+  | { type: 'CLEAR_NOTICE' }
   | { type: 'JUMP_TO_ERROR'; field: FieldRef };

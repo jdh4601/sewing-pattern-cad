@@ -1,4 +1,4 @@
-import { useReducer } from 'react';
+import { useEffect, useReducer } from 'react';
 
 import { Board } from './components/Board';
 import { Download } from './components/Download';
@@ -7,6 +7,7 @@ import { Inspector } from './components/Inspector';
 import { Toolbar } from './components/Toolbar';
 import { createSquareDocument } from './model/samples';
 import { createSkirtPracticeDocument } from './ui/fixtures/skirtFixture';
+import { fromDomKeyboardEvent } from './ui/shortcuts';
 import { createInitialState, editorReducer } from './ui/state/reducer';
 import { ToolKind } from './ui/state/types';
 import './ui/styles/editor.css';
@@ -22,6 +23,27 @@ const TOOL_LABELS: Record<ToolKind, string> = {
 
 export function App() {
   const [state, dispatch] = useReducer(editorReducer, undefined, () => createInitialState());
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const cmd = fromDomKeyboardEvent(event);
+      if (!cmd) return;
+      event.preventDefault();
+      if (cmd.kind === 'undo') dispatch({ type: 'UNDO' });
+      else if (cmd.kind === 'redo') dispatch({ type: 'REDO' });
+      else if (cmd.kind === 'escape') dispatch({ type: 'ESCAPE' });
+      else if (cmd.kind === 'nudge') dispatch({ type: 'NUDGE_SELECTED_POINT', delta: cmd.delta });
+      else if (cmd.kind === 'delete') {
+        if (state.selection.kind === 'point') {
+          dispatch({ type: 'DELETE_POINT', pointId: state.selection.id });
+        } else if (state.selection.kind === 'segment') {
+          dispatch({ type: 'DELETE_SEGMENT', segmentId: state.selection.id });
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [state.selection]);
 
   const pointerText = state.pointerDoc
     ? `X ${state.pointerDoc.x.toFixed(1)} ${state.document.displayUnit} · Y ${state.pointerDoc.y.toFixed(1)} ${state.document.displayUnit}`
@@ -61,6 +83,26 @@ export function App() {
           >
             연습 패턴 (치마)
           </button>
+          <button
+            type="button"
+            className="btn"
+            aria-label="실행 취소"
+            disabled={state.history.past.length === 0}
+            title="실행 취소 (⌘Z)"
+            onClick={() => dispatch({ type: 'UNDO' })}
+          >
+            실행 취소
+          </button>
+          <button
+            type="button"
+            className="btn"
+            aria-label="다시 실행"
+            disabled={state.history.future.length === 0}
+            title="다시 실행 (⇧⌘Z)"
+            onClick={() => dispatch({ type: 'REDO' })}
+          >
+            다시 실행
+          </button>
           <Download
             document={state.document}
             evaluated={state.evaluated}
@@ -90,6 +132,22 @@ export function App() {
         </aside>
 
         <main className="workspace-center">
+          {state.notice && (
+            <div
+              className={`notice-banner notice-${state.notice.kind}`}
+              role="alert"
+            >
+              <span>{state.notice.message}</span>
+              <button
+                type="button"
+                className="btn-icon"
+                aria-label="알림 닫기"
+                onClick={() => dispatch({ type: 'CLEAR_NOTICE' })}
+              >
+                ×
+              </button>
+            </div>
+          )}
           <Toolbar
             tool={state.tool}
             unit={state.document.displayUnit}

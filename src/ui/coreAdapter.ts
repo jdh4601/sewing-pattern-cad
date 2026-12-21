@@ -22,6 +22,17 @@ import type {
 import { SegmentKind } from '../model/document';
 import { writeDxfWorkaround } from './workarounds/dxfWorkaround';
 import { evaluateDocumentWorkaround } from './workarounds/evaluateWorkaround';
+import type { DocumentHistory } from './workarounds/historyWorkaround';
+import {
+  beginHistoryTransaction,
+  commitHistoryTransaction,
+  createHistory,
+  deletePointWorkaround,
+  deleteSegmentWorkaround,
+  pushHistory,
+  redoHistory,
+  undoHistory,
+} from './workarounds/historyWorkaround';
 import {
   movePointWorkaround,
   resetOffsetWorkaround,
@@ -152,7 +163,26 @@ export function writeDxfDoc(
   }
 }
 
-export type { SnapOptions, SnapTarget };
+export type { DocumentHistory, SnapOptions, SnapTarget };
+export {
+  beginHistoryTransaction,
+  commitHistoryTransaction,
+  createHistory,
+  pushHistory,
+  redoHistory,
+  undoHistory,
+};
+
+export function deletePointDoc(
+  document: PatternDocument,
+  pointId: Id,
+): Result<PatternDocument, GeometryError> {
+  return deletePointWorkaround(document, pointId);
+}
+
+export function deleteSegmentDoc(document: PatternDocument, segmentId: Id): PatternDocument {
+  return deleteSegmentWorkaround(document, segmentId);
+}
 
 export function findSnapTargetDoc(
   document: PatternDocument,

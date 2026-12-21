@@ -730,3 +730,24 @@ body,
   font-size: 8px;
   font-weight: 700;
 }
+
+.notice-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 12px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.notice-error {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-bottom-color: #fca5a5;
+}
+
+.notice-info {
+  background: var(--accent-soft);
+  color: var(--accent);
+}

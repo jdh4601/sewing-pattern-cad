@@ -7,10 +7,19 @@ import {
 } from '../../model/document';
 import { createSquareDocument } from '../../model/samples';
 import {
+  beginHistoryTransaction,
+  commitHistoryTransaction,
+  createHistory,
+  deletePointDoc,
+  deleteSegmentDoc,
   evaluatePatternDocument,
+  movePointDoc,
+  pushHistory,
+  redoHistory,
   resetPointOffsetDoc,
   setPointAxisLockDoc,
   setPointCoordinateDoc,
+  undoHistory,
 } from '../coreAdapter';
 import { DEFAULT_VIEWPORT } from '../viewport';
 import type { EditorAction, EditorState } from './types';
@@ -38,6 +47,8 @@ export function createInitialState(initialDoc?: PatternDocument): EditorState {
     evaluated,
     lastValidEvaluated: evaluated,
     dragGhostEvaluated: null,
+    history: createHistory(),
+    notice: null,
     focusedVariableId: null,
     selection: { kind: 'none' },
     activePieceId: document.pieces[0]?.id ?? null,
@@ -53,13 +64,19 @@ export function createInitialState(initialDoc?: PatternDocument): EditorState {
   };
 }
 
-function withUpdatedDocument(state: EditorState, document: PatternDocument): EditorState {
+function withUpdatedDocument(
+  state: EditorState,
+  document: PatternDocument,
+  recordHistory = true,
+): EditorState {
   const evaluated = evaluatePatternDocument(document);
   return {
     ...state,
     document,
     evaluated,
     lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
+    history: recordHistory ? pushHistory(state.history, state.document) : state.history,
+    notice: null,
     saveStatus: SaveStatus.Unsaved,
   };
 }
@@ -116,6 +133,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         document: action.document,
         evaluated,
         lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
+        history: createHistory(),
+        notice: null,
         selection: { kind: 'none' },
         activePieceId: action.document.pieces[0]?.id ?? null,
         draftPointIds: [],
@@ -130,6 +149,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         document: blank,
         evaluated,
         lastValidEvaluated: evaluated,
+        history: createHistory(),
+        notice: null,
         selection: { kind: 'none' },
         activePieceId: blank.pieces[0]?.id ?? null,
         draftPointIds: [],
@@ -285,7 +306,11 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         variables: state.document.variables.filter((v) => v.id !== action.id),
       });
     case 'BEGIN_DRAG_PREVIEW':
-      return { ...state, dragGhostEvaluated: state.evaluated };
+      return {
+        ...state,
+        dragGhostEvaluated: state.evaluated,
+        history: beginHistoryTransaction(state.history, state.document),
+      };
     case 'PREVIEW_DOCUMENT': {
       const evaluated = evaluatePatternDocument(action.document);
       return {
@@ -295,17 +320,23 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
       };
     }
-    case 'COMMIT_DRAG_DOCUMENT':
+    case 'COMMIT_DRAG_DOCUMENT': {
+      const nextHistory = commitHistoryTransaction(state.history, action.document);
+      const updated = withUpdatedDocument(state, action.document, false);
       return {
-        ...withUpdatedDocument(state, action.document),
+        ...updated,
+        history: nextHistory,
         dragGhostEvaluated: null,
       };
+    }
     case 'CANCEL_DRAG': {
-      const evaluated = evaluatePatternDocument(action.document);
+      const restored = state.history.transactionStart ?? action.document;
+      const evaluated = evaluatePatternDocument(restored);
       return {
         ...state,
-        document: action.document,
+        document: restored,
         evaluated,
+        history: { ...state.history, transactionStart: null },
         dragGhostEvaluated: null,
       };
     }
@@ -324,6 +355,80 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         state,
         setPointAxisLockDoc(state.document, action.pointId, action.axis, action.locked),
       );
+    case 'NUDGE_SELECTED_POINT': {
+      if (state.selection.kind !== 'point') return state;
+      return withUpdatedDocument(
+        state,
+        movePointDoc(state.document, state.selection.id, action.delta),
+      );
+    }
+    case 'DELETE_POINT': {
+      const result = deletePointDoc(state.document, action.pointId);
+      if (!result.ok) {
+        return {
+          ...state,
+          notice: { kind: 'error', message: result.error.message },
+        };
+      }
+      return {
+        ...withUpdatedDocument(state, result.value),
+        selection: { kind: 'none' },
+      };
+    }
+    case 'DELETE_SEGMENT':
+      return {
+        ...withUpdatedDocument(state, deleteSegmentDoc(state.document, action.segmentId)),
+        selection: { kind: 'none' },
+      };
+    case 'UNDO': {
+      const undone = undoHistory(state.history, state.document);
+      if (!undone) return state;
+      const evaluated = evaluatePatternDocument(undone.document);
+      return {
+        ...state,
+        document: undone.document,
+        evaluated,
+        lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
+        history: undone.history,
+        dragGhostEvaluated: null,
+        notice: null,
+        saveStatus: SaveStatus.Unsaved,
+      };
+    }
+    case 'REDO': {
+      const redone = redoHistory(state.history, state.document);
+      if (!redone) return state;
+      const evaluated = evaluatePatternDocument(redone.document);
+      return {
+        ...state,
+        document: redone.document,
+        evaluated,
+        lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
+        history: redone.history,
+        dragGhostEvaluated: null,
+        notice: null,
+        saveStatus: SaveStatus.Unsaved,
+      };
+    }
+    case 'ESCAPE': {
+      if (state.history.transactionStart) {
+        const restored = state.history.transactionStart;
+        const evaluated = evaluatePatternDocument(restored);
+        return {
+          ...state,
+          document: restored,
+          evaluated,
+          history: { ...state.history, transactionStart: null },
+          dragGhostEvaluated: null,
+        };
+      }
+      if (state.draftPointIds.length > 0) {
+        return { ...state, draftPointIds: [], activeSnap: null };
+      }
+      return { ...state, tool: ToolKind.Select, selection: { kind: 'none' }, notice: null };
+    }
+    case 'CLEAR_NOTICE':
+      return { ...state, notice: null };
     case 'JUMP_TO_ERROR': {
       const { field } = action;
       if (field.kind === 'variable') {
