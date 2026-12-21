@@ -35,7 +35,7 @@ export function formatGeometryError(error: GeometryError): string {
   }
 }
 
-export function isFormulaError(error: FormulaError | GeometryError): error is FormulaError {
+export function isFormulaError(error: { code: string }): error is FormulaError {
   return (
     error.code === FormulaErrorCode.Syntax ||
     error.code === FormulaErrorCode.UnknownName ||
@@ -45,11 +45,32 @@ export function isFormulaError(error: FormulaError | GeometryError): error is Fo
   );
 }
 
+export function isGeometryError(error: { code: string }): error is GeometryError {
+  return (
+    error.code === GeometryErrorCode.DuplicatePoint ||
+    error.code === GeometryErrorCode.OpenOutline ||
+    error.code === GeometryErrorCode.SelfIntersection ||
+    error.code === GeometryErrorCode.MissingReference
+  );
+}
+
 export function formatAnyDocumentError(error: FormulaError | GeometryError): string {
   if (isFormulaError(error)) {
     return formatFormulaError(error);
   }
   return formatGeometryError(error);
+}
+
+export function formatExportError(
+  error: FormulaError | GeometryError | { code: string; message: string },
+): string {
+  if (isFormulaError(error)) {
+    return formatFormulaError(error);
+  }
+  if (isGeometryError(error)) {
+    return formatGeometryError(error);
+  }
+  return error.message || '내보내기 중 오류가 발생했습니다.';
 }
 
 export function isImeComposing(event: React.KeyboardEvent<HTMLInputElement>, composingRef: boolean): boolean {

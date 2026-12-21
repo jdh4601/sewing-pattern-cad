@@ -4,7 +4,7 @@ import type { DocumentError, EvaluatedDocument, Id, PatternDocument } from '../m
 import { checkExportReadinessDoc, writeDxfDoc, writePdfDoc } from '../ui/coreAdapter';
 import type { DownloadFileFn } from '../ui/downloadHelper';
 import { triggerBrowserDownload } from '../ui/downloadHelper';
-import { formatAnyDocumentError, formatGeometryError } from '../ui/formulaErrors';
+import { formatAnyDocumentError, formatExportError } from '../ui/formulaErrors';
 
 type ExportFormat = 'dxf' | 'pdf-single' | 'pdf-a4';
 
@@ -52,7 +52,7 @@ export function Export({
         includeCheckLines,
       });
       if (!result.ok) {
-        setExportError(formatGeometryError(result.error));
+        setExportError(formatExportError(result.error));
         return;
       }
       onDownloadFile(`${baseName}.dxf`, result.value, 'application/dxf');
@@ -66,7 +66,7 @@ export function Export({
         mode: format === 'pdf-single' ? 'single' : 'a4-tiled',
       });
       if (!pdfResult.ok) {
-        setExportError(formatGeometryError(pdfResult.error));
+        setExportError(formatExportError(pdfResult.error));
         return;
       }
       const suffix = format === 'pdf-single' ? '1to1' : 'A4-tiled';

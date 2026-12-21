@@ -27,7 +27,7 @@ describe('Task 06: Single-piece DXF Download', () => {
     expect(filename).toBe('사각형.dxf');
     expect(mimeType).toBe('application/dxf');
     expect(content).toContain('$INSUNITS');
-    expect(content).toContain('CHECK');
+    expect(content).toContain('CHECK_100MM');
     expect(content).toContain('POLYLINE');
   });
 

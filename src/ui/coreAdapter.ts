@@ -138,7 +138,7 @@ export function writeDxfDoc(
   document: PatternDocument,
   evaluated: EvaluatedDocument,
   options: DxfOptions,
-): Result<string, GeometryError> {
+) {
   return writeDxf(document, evaluated, options);
 }
 
@@ -373,7 +373,7 @@ export function writePdfDoc(
   document: PatternDocument,
   evaluated: EvaluatedDocument,
   options: PdfExportOptions,
-): Promise<Result<Uint8Array, GeometryError>> {
+) {
   const coreOptions = { pieceIds: options.pieceIds, fontBytes: options.fontBytes };
   return options.mode === 'single'
     ? writeSinglePagePdf(document, evaluated, coreOptions)
