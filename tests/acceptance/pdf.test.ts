@@ -1,10 +1,12 @@
 import { PDFDocument, concatTransformationMatrix, lineTo, moveTo, popGraphicsState, pushGraphicsState, stroke } from 'pdf-lib';
 import { expect, it } from 'vitest';
+import { alignmentMarks } from '../../src/core/marks';
+import { writeSinglePagePdf, writeTiledA4Pdf } from '../../src/core/pdf';
+import { tileA4 } from '../../src/core/tiles';
 import { evaluateDocument } from '../../src/core/evaluate';
 import { createSquareDocument } from '../../src/model/samples';
 import { readPdfGeometry } from '../support/pdfGeometry';
 import { referenceBezierPoint } from '../support/referenceSpline';
-import { marks, pdf, tiles } from './coreContracts';
 
 const pointsPerMm = 72 / 25.4;
 
@@ -64,10 +66,9 @@ function expectLength(lengths: readonly number[], millimetres: number, count = 1
   expect(lengths.filter((length) => Math.abs(length - millimetres) <= 0.01)).toHaveLength(count);
 }
 
-it.skipIf(!pdf)('preserves 1:1 geometry and both 100 mm check lines in the exported single page', async () => {
-  if (!pdf) throw new Error('Missing PDF writer');
+it('preserves 1:1 geometry and both 100 mm check lines in the exported single page', async () => {
   const document = rectangle(140, 120);
-  const result = await pdf.writeSinglePagePdf(document, evaluateDocument(document), { pieceIds: ['square'] });
+  const result = await writeSinglePagePdf(document, evaluateDocument(document), { pieceIds: ['square'] });
   if (!result.ok) throw new Error(result.error.message);
   const pages = await readPdfGeometry(result.value);
   expect(pages).toHaveLength(1);
@@ -81,10 +82,9 @@ it.skipIf(!pdf)('preserves 1:1 geometry and both 100 mm check lines in the expor
   expectLength(lengths.horizontal, 100);
   expectLength(lengths.vertical, 100);
 });
-it.skipIf(!tiles || !marks)('covers a curve across A4 seams with 10 mm overlap and shared marks', () => {
-  if (!tiles || !marks) throw new Error('Missing A4 tile planning');
+it('covers a curve across A4 seams with 10 mm overlap and shared marks', () => {
   const bounds = { x: -25, y: 40, width: 310, height: 420 };
-  const windows = tiles.tileA4(bounds);
+  const windows = tileA4(bounds);
   expect(windows.map(({ page, row, column }) => [page, row, column])).toEqual([
     [1, 0, 0], [2, 0, 1], [3, 1, 0], [4, 1, 1],
   ]);
@@ -94,17 +94,17 @@ it.skipIf(!tiles || !marks)('covers a curve across A4 seams with 10 mm overlap a
     expect(left.x + left.width - right.x).toBeCloseTo(10, 5);
     expect(left.y).toBe(right.y);
     expect(left.height).toBe(right.height);
-    const shared = marks.alignmentMarks(left).filter(({ x }) => x > right.x && x < left.x + left.width);
+    const shared = alignmentMarks(left).filter(({ x }) => x > right.x && x < left.x + left.width);
     expect(shared).toHaveLength(2);
-    expect(marks.alignmentMarks(right)).toEqual(expect.arrayContaining(shared));
+    expect(alignmentMarks(right)).toEqual(expect.arrayContaining(shared));
   }
   for (const [top, bottom] of [[topLeft, bottomLeft], [topRight, bottomRight]] as const) {
     expect(top.y + top.height - bottom.y).toBeCloseTo(10, 5);
     expect(top.x).toBe(bottom.x);
     expect(top.width).toBe(bottom.width);
-    const shared = marks.alignmentMarks(top).filter(({ y }) => y > bottom.y && y < top.y + top.height);
+    const shared = alignmentMarks(top).filter(({ y }) => y > bottom.y && y < top.y + top.height);
     expect(shared).toHaveLength(2);
-    expect(marks.alignmentMarks(bottom)).toEqual(expect.arrayContaining(shared));
+    expect(alignmentMarks(bottom)).toEqual(expect.arrayContaining(shared));
   }
   expect(topLeft.x).toBeLessThanOrEqual(bounds.x);
   expect(topLeft.y).toBeLessThanOrEqual(bounds.y);
@@ -128,8 +128,7 @@ it.skipIf(!tiles || !marks)('covers a curve across A4 seams with 10 mm overlap a
   expect(pagesWithCurve.size).toBeGreaterThanOrEqual(3);
 });
 
-it.skipIf(!pdf)('exports 1:1 A4 pages with printable clips that reassemble the crossing curve', async () => {
-  if (!pdf) throw new Error('Missing PDF writer');
+it('exports 1:1 A4 pages with printable clips that reassemble the crossing curve', async () => {
   const document = rectangle(310, 420);
   document.points.push({
     id: 'curve-mid', pieceId: 'square',
@@ -139,7 +138,7 @@ it.skipIf(!pdf)('exports 1:1 A4 pages with printable clips that reassemble the c
     id: 'curve-guide', pieceId: 'square', kind: 'spline', role: 'guide',
     pointIds: ['p1', 'curve-mid', 'p3'],
   });
-  const result = await pdf.writeTiledA4Pdf(document, evaluateDocument(document), { pieceIds: ['square'] });
+  const result = await writeTiledA4Pdf(document, evaluateDocument(document), { pieceIds: ['square'] });
   if (!result.ok) throw new Error(result.error.message);
   const pages = await readPdfGeometry(result.value);
   expect(pages).toHaveLength(4);
