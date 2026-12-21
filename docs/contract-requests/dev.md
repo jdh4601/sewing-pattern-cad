@@ -18,3 +18,12 @@ Please share these exports with UI and QA when integrating agent/dev. No model c
 ## UI adapter follow-up
 
 The UI-requested setAxisLock, setPointCoordinate, findSnapTarget and validateDocumentPieces exports are available. deletePoint returns CommandError so the UI can distinguish referenced-point from missing-reference and show the blocking segmentId. Please use that type in the UI adapter.
+
+## Task 23 (document version 2 migration) out-of-ownership edits
+
+Per the integrator decision for Task 23 (`DOCUMENT_VERSION = 2`, `annotations` kept optional on `PatternDocument`, filled with `[]` on v1 → v2 migration and on serialization), the following files outside `src/core/**` were minimally updated on `agent/dev`:
+
+- `src/model/document.ts`: bumped `DOCUMENT_VERSION` from `1` to `2` and updated the `annotations?` doc comment (kept optional).
+- `src/model/samples.ts`: added `annotations: []` to `createSquareDocument()` so round-trip equality with `parseDocument(serializeDocument(doc))` passes.
+- `src/components/FileMenu.test.tsx`: updated expected version `1` → `2` (lines 16 and 20 only).
+- `tests/acceptance/file.test.ts`: updated expected migrated v1 load result (`version: 2, annotations: []`) and unsupported-version fixture (`version: 3`).

@@ -1,6 +1,7 @@
 import { isIdentifier } from './formula';
 import { evaluateDocument } from './evaluate';
 import { DOCUMENT_FORMAT, DOCUMENT_VERSION, type PatternDocument, type Result } from '../model/document';
+import { migrateDocument } from './migrate';
 
 export interface FileError {
   code: 'invalid-json' | 'unsupported-version' | 'invalid-document';
@@ -24,6 +25,18 @@ function rows(value: unknown, check: (item: Record<string, unknown>) => boolean)
     (item.label === undefined || typeof item.label === 'string') && check(item));
 }
 
+function sheetPoint(value: unknown): boolean {
+  return record(value) && Number.isFinite(value.x) && Number.isFinite(value.y);
+}
+
+function annotation(note: Record<string, unknown>): boolean {
+  return Array.isArray(note.path) && note.path.length >= 3 && note.path.every(sheetPoint) &&
+    typeof note.text === 'string' &&
+    typeof note.createdAt === 'string' && Number.isFinite(Date.parse(note.createdAt)) &&
+    (note.status === 'open' || note.status === 'resolved') &&
+    Array.isArray(note.targetIds) && note.targetIds.every((id: unknown) => typeof id === 'string');
+}
+
 function shape(d: Record<string, unknown>): d is Record<string, unknown> & PatternDocument {
   return d.format === DOCUMENT_FORMAT && d.version === DOCUMENT_VERSION &&
     (d.displayUnit === 'mm' || d.displayUnit === 'cm') &&
@@ -35,6 +48,7 @@ function shape(d: Record<string, unknown>): d is Record<string, unknown> & Patte
     rows(d.segments, s => typeof s.pieceId === 'string' && (s.kind === 'line' || s.kind === 'spline') &&
       (s.role === 'guide' || s.role === 'centerline' || s.role === 'outline') &&
       Array.isArray(s.pointIds) && s.pointIds.every((id: unknown) => typeof id === 'string')) &&
+    rows(d.annotations, annotation) &&
     rows(d.pieces, p => typeof p.name === 'string' &&
       (p.centerlineSegmentId === undefined || typeof p.centerlineSegmentId === 'string') &&
       record(p.placement) &&
@@ -46,7 +60,7 @@ function shape(d: Record<string, unknown>): d is Record<string, unknown> & Patte
 
 function references(doc: PatternDocument): boolean {
   const fields = [...doc.dimensions, ...doc.variables];
-  const items = [...fields, ...doc.pieces, ...doc.points, ...doc.segments];
+  const items = [...fields, ...doc.pieces, ...doc.points, ...doc.segments, ...(doc.annotations ?? [])];
   if (new Set(items.map(item => item.id)).size !== items.length) return false;
   if (new Set(fields.map(field => field.name)).size !== fields.length) return false;
   if (fields.some(field => !isIdentifier(field.name))) return false;
@@ -73,6 +87,7 @@ export function loadDocument(json: unknown): Result<PatternDocument, FileError> 
   } catch {
     return { ok: false, error: { code: 'invalid-json', message: '파일을 읽을 수 없습니다.' } };
   }
+  if (record(data)) data = migrateDocument(data);
   if (record(data) && data.format === DOCUMENT_FORMAT && data.version !== DOCUMENT_VERSION) {
     return { ok: false, error: { code: 'unsupported-version', message: '지원하지 않는 파일 버전입니다.' } };
   }

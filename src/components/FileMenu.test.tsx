@@ -13,11 +13,11 @@ describe('Task 13: FileMenu open/save .pattern.json and schema validation', () =
     const parsed = parseDocumentDoc(json);
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {
-      expect(parsed.value.version).toBe(1);
+      expect(parsed.value.version).toBe(2);
       expect(parsed.value.variables[0]?.expression).toBe('(엉덩이둘레 + 전체여유량) / 4');
     }
 
-    const futureVersion = json.replace('"version": 1', '"version": 99');
+    const futureVersion = json.replace('"version": 2', '"version": 99');
     const rejected = parseDocumentDoc(futureVersion);
     expect(rejected.ok).toBe(false);
     if (!rejected.ok) {

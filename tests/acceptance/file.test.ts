@@ -7,11 +7,11 @@ import { createSquareDocument } from '../../src/model/samples';
 describe('opening saved pattern documents', () => {
   it('loads a v1 practice file with its piece placement and shared references intact', () => {
     const result = loadDocument(JSON.stringify(skirt));
-    expect(result).toEqual({ ok: true, value: skirt });
+    expect(result).toEqual({ ok: true, value: { ...skirt, version: 2, annotations: [] } });
   });
 
   it.each([
-    ['unsupported-version', JSON.stringify({ ...skirt, version: skirt.version + 1 })],
+    ['unsupported-version', JSON.stringify({ ...skirt, version: 3 })],
     ['invalid-json', '{"format":"sewing-pattern-cad",'],
     ['invalid-document', JSON.stringify({ ...skirt, points: [{ id: 'broken', x: null }] })],
     ['invalid-document', JSON.stringify({

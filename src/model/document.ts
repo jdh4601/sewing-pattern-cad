@@ -11,7 +11,7 @@
  */
 
 export const DOCUMENT_FORMAT = 'sewing-pattern-cad' as const;
-export const DOCUMENT_VERSION = 1 as const;
+export const DOCUMENT_VERSION = 2 as const;
 
 export type Id = string;
 
@@ -124,8 +124,8 @@ export interface PatternDocument {
   segments: Segment[];
   pieces: Piece[];
   /**
-   * Area-select notes (PRD R16). Optional while the file format is version 1;
-   * task 23 makes it required and bumps DOCUMENT_VERSION to 2 with a v1 → v2 migration.
+   * Area-select notes (PRD R16). Optional in the type so code that builds documents by hand keeps
+   * compiling; every loaded or saved version 2 file has it (loading migrates version 1 to `[]`).
    */
   annotations?: Annotation[];
 }

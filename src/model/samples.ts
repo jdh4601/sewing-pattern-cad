@@ -38,5 +38,6 @@ export function createSquareDocument(): PatternDocument {
         placement: { x: 0, y: 0 },
       },
     ],
+    annotations: [],
   };
 }
