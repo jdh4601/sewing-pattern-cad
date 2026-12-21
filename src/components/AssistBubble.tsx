@@ -15,6 +15,7 @@ import {
   buildAssistContextDoc,
   buildAssistPreviewDoc,
   describeAssistRequestDoc,
+  exampleRequestForSelection,
   validateAssistCommandDoc,
 } from '../ui/coreAdapter';
 import { isImeComposing } from '../ui/formulaErrors';
@@ -89,6 +90,7 @@ export function AssistBubble({
   const [menuOpen, setMenuOpen] = useState(false);
 
   const bubbleRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const composingRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const handledPickRef = useRef<number>(0);
@@ -135,7 +137,7 @@ export function AssistBubble({
       const trimmed = text.trim();
       if (!trimmed) return;
       if (!assistEnabled || !client) {
-        setErrorMsg(!assistEnabled ? '자연어 수정 꺼짐' : 'API 키 필요');
+        setErrorMsg('브리지 꺼짐');
         return;
       }
 
@@ -263,6 +265,13 @@ export function AssistBubble({
 
   const canSend = assistEnabled && client !== null && requestText.trim().length > 0;
   const targetCount = activeSelection.targets.length;
+  const exampleRequest = exampleRequestForSelection(activeSelection, patternDoc);
+
+  const handleCancelPending = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setPhase({ kind: 'input' });
+  };
 
   return (
     <div
@@ -356,6 +365,7 @@ export function AssistBubble({
       {phase.kind === 'input' || phase.kind === 'loading' ? (
         <div className="assist-input-bar">
           <input
+            ref={inputRef}
             type="text"
             className="assist-input"
             aria-label="자연어 수정 요청"
@@ -401,15 +411,39 @@ export function AssistBubble({
         </div>
       ) : null}
 
+      {phase.kind === 'input' && requestText.trim().length === 0 && (
+        <button
+          type="button"
+          className="assist-example-chip"
+          onClick={() => {
+            setRequestText(exampleRequest);
+            inputRef.current?.focus();
+          }}
+        >
+          예: {exampleRequest}
+        </button>
+      )}
+
       {phase.kind === 'loading' && (
-        <p className="assist-muted-line" role="status">
-          생각하는 중…
-        </p>
+        <div className="assist-loading-row">
+          <span className="assist-spinner" aria-hidden="true" />
+          <span className="assist-muted-line" role="status">
+            생각 중…
+          </span>
+          <button
+            type="button"
+            className="assist-link-btn assist-cancel-btn"
+            aria-label="요청 취소"
+            onClick={handleCancelPending}
+          >
+            취소
+          </button>
+        </div>
       )}
 
       {phase.kind === 'input' && (!assistEnabled || !client) && (
         <p className="assist-muted-line">
-          <span>{!assistEnabled ? '자연어 수정 꺼짐' : 'API 키 필요'}</span>
+          <span>브리지 꺼짐</span>
           <span aria-hidden="true"> · </span>
           <button
             type="button"

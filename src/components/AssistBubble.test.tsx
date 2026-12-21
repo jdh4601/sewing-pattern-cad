@@ -200,7 +200,8 @@ describe('Task 29: minimal AssistBubble (chip, overflow menu, IME, Esc/outside c
       />,
     );
 
-    // Short muted notice + small settings link
+    // Short muted notice: 브리지 꺼짐 · 설정
+    expect(screen.getByText('브리지 꺼짐')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '설정' }));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
 
@@ -276,5 +277,77 @@ describe('Task 29: minimal AssistBubble (chip, overflow menu, IME, Esc/outside c
       expect(alertText).toMatch(/잠긴 축|이동할 수 없습니다/);
     });
     expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it('fills_inputWhenClickableExampleChipIsClicked', () => {
+    const doc = createSkirtPracticeDocument();
+    const evaluated = evaluatePatternDocument(doc);
+    const selection = selectInLassoDoc(doc, evaluated, HIP_LASSO);
+
+    render(
+      <AssistBubble
+        document={doc}
+        evaluated={evaluated}
+        path={HIP_LASSO}
+        selection={selection}
+        assistEnabled={true}
+        client={{ ask: vi.fn() }}
+        onPreviewChange={vi.fn()}
+        onApply={vi.fn()}
+        onSaveNote={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const exampleChip = screen.getByRole('button', { name: /^예:/ });
+    expect(exampleChip.textContent).toContain('예:');
+    fireEvent.click(exampleChip);
+
+    const input = screen.getByLabelText('자연어 수정 요청') as HTMLInputElement;
+    expect(input.value).toContain('5 mm 바깥으로');
+  });
+
+  it('shows_spinnerAndCancelButton_whileWaitingForCli_andAbortsOnCancel', async () => {
+    const doc = createSkirtPracticeDocument();
+    const evaluated = evaluatePatternDocument(doc);
+    const selection = selectInLassoDoc(doc, evaluated, HIP_LASSO);
+
+    let capturedSignal: AbortSignal | undefined;
+    const pendingClient: AssistClient = {
+      ask: vi.fn((_ctx, signal) => {
+        capturedSignal = signal;
+        return new Promise<AssistOutcome>(() => {
+          // Intentionally unresolved to simulate ~10 s CLI run
+        });
+      }),
+    };
+
+    render(
+      <AssistBubble
+        document={doc}
+        evaluated={evaluated}
+        path={HIP_LASSO}
+        selection={selection}
+        assistEnabled={true}
+        client={pendingClient}
+        onPreviewChange={vi.fn()}
+        onApply={vi.fn()}
+        onSaveNote={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('자연어 수정 요청'), { target: { value: '5 mm 바깥으로' } });
+    fireEvent.click(screen.getByRole('button', { name: '요청 보내기' }));
+
+    expect(screen.getByRole('status').textContent).toContain('생각 중…');
+    expect(capturedSignal?.aborted).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: '요청 취소' }));
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(screen.queryByText('생각 중…')).toBeNull();
+    expect((screen.getByLabelText('자연어 수정 요청') as HTMLInputElement).value).toBe('5 mm 바깥으로');
   });
 });
