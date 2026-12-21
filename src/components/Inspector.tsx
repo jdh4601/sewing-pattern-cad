@@ -10,8 +10,11 @@ import type {
   PatternDocument,
   PatternPoint,
   ResolvedAxis,
+  SegmentRole,
 } from '../model/document';
-import { formatAnyDocumentError, isImeComposing } from '../ui/formulaErrors';
+import { SegmentKind } from '../model/document';
+import { measureSegmentDoc } from '../ui/coreAdapter';
+import { formatAnyDocumentError, formatGeometryError, isImeComposing } from '../ui/formulaErrors';
 import type { Selection } from '../ui/state/types';
 
 interface InspectorProps {
@@ -21,6 +24,7 @@ interface InspectorProps {
   onUpdatePointCoord: (pointId: Id, axis: 'x' | 'y', coordinate: Coordinate) => void;
   onResetPointOffset: (pointId: Id, axis: 'x' | 'y') => void;
   onToggleAxisLock: (pointId: Id, axis: 'x' | 'y', locked: boolean) => void;
+  onUpdateSegmentRole?: (segmentId: Id, role: SegmentRole) => void;
   onSelectError: (field: FieldRef) => void;
 }
 
@@ -250,12 +254,22 @@ export function Inspector({
   onUpdatePointCoord,
   onResetPointOffset,
   onToggleAxisLock,
+  onUpdateSegmentRole,
   onSelectError,
 }: InspectorProps) {
   const selectedPoint =
     selection.kind === 'point'
       ? document.points.find((p) => p.id === selection.id) ?? null
       : null;
+
+  const selectedSegment =
+    selection.kind === 'segment'
+      ? document.segments.find((s) => s.id === selection.id) ?? null
+      : null;
+
+  const segmentMeasurement = selectedSegment
+    ? measureSegmentDoc(selectedSegment, evaluated)
+    : null;
 
   const findPointAxisError = (pointId: Id, axis: 'x' | 'y') =>
     evaluated.errors.find(
@@ -301,6 +315,47 @@ export function Inspector({
               onResetOffset={onResetPointOffset}
               onToggleLock={onToggleAxisLock}
             />
+          </div>
+        ) : selectedSegment ? (
+          <div className="inspector-segment">
+            <div className="inspector-point-header">
+              <strong>{selectedSegment.id}</strong>
+              <span className="badge">
+                {selectedSegment.kind === SegmentKind.Spline ? '보간 곡선' : '직선'}
+              </span>
+            </div>
+            <p className="inspector-summary" aria-label="선택한 선의 실측 길이">
+              실측 길이:{' '}
+              {segmentMeasurement && !segmentMeasurement.error
+                ? `${formatNum(segmentMeasurement.lengthMm, document.displayUnit)} ${document.displayUnit}`
+                : '계산 불가'}
+            </p>
+            <p className="muted">
+              기준점 {selectedSegment.pointIds.length}개 · 출력 근사 선분{' '}
+              {segmentMeasurement?.flattenedCount ?? 0}개 (확대율 무관)
+            </p>
+            {onUpdateSegmentRole && (
+              <label className="inspector-label">
+                <span>선 종류</span>
+                <select
+                  className="field-input"
+                  aria-label="선 종류 선택"
+                  value={selectedSegment.role}
+                  onChange={(e) =>
+                    onUpdateSegmentRole(selectedSegment.id, e.target.value as SegmentRole)
+                  }
+                >
+                  <option value="outline">외곽선</option>
+                  <option value="centerline">중심선</option>
+                  <option value="guide">보조선</option>
+                </select>
+              </label>
+            )}
+            {segmentMeasurement?.error && (
+              <p className="field-error" role="alert">
+                {formatGeometryError(segmentMeasurement.error)}
+              </p>
+            )}
           </div>
         ) : (
           <p className="muted">작업 영역에서 점이나 선을 선택하세요.</p>

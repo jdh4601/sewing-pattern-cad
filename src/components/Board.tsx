@@ -6,7 +6,6 @@ import type {
   PatternDocument,
   PatternPoint,
   Piece,
-  Segment,
   Vec2,
 } from '../model/document';
 import { SegmentRole } from '../model/document';
@@ -15,6 +14,7 @@ import { applyPointDragDelta, beginPointDrag, finishPointDrag } from '../ui/drag
 import type { Selection } from '../ui/state/types';
 import type { Viewport } from '../ui/viewport';
 import { computeViewBox, pickRulerSteps, screenToDoc } from '../ui/viewport';
+import { Curve } from './Curve';
 import { LeftRuler, RULER_SIZE_PX, TopRuler } from './Rulers';
 
 interface BoardProps {
@@ -98,47 +98,6 @@ function PointMarker({
         />
       )}
     </g>
-  );
-}
-
-function renderSegment(
-  segment: Segment,
-  piece: Piece,
-  evaluated: EvaluatedDocument,
-  selected: boolean,
-  onSelect: (selection: Selection) => void,
-) {
-  const pts: Vec2[] = [];
-  for (const pointId of segment.pointIds) {
-    const resolved = evaluated.points.get(pointId);
-    if (!resolved) return null;
-    pts.push({
-      x: piece.placement.x + resolved.x.value,
-      y: piece.placement.y + resolved.y.value,
-    });
-  }
-  if (pts.length < 2) return null;
-
-  const first = pts[0]!;
-  const d =
-    `M ${first.x} ${first.y} ` +
-    pts
-      .slice(1)
-      .map((p) => `L ${p.x} ${p.y}`)
-      .join(' ');
-
-  return (
-    <path
-      key={segment.id}
-      data-segment-id={segment.id}
-      data-segment-role={segment.role}
-      d={d}
-      className={`cad-segment cad-segment-${segment.role}${selected ? ' is-selected' : ''}`}
-      onClick={(event) => {
-        event.stopPropagation();
-        onSelect({ kind: 'segment', id: segment.id });
-      }}
-    />
   );
 }
 
@@ -319,22 +278,16 @@ export function Board({
               {document.segments.map((segment) => {
                 const piece = pieceById.get(segment.pieceId);
                 if (!piece) return null;
-                const pts = segment.pointIds
-                  .map((id) => dragGhostEvaluated.points.get(id))
-                  .filter((p): p is NonNullable<typeof p> => p !== undefined)
-                  .map((p) => ({
-                    x: piece.placement.x + p.x.value,
-                    y: piece.placement.y + p.y.value,
-                  }));
-                if (pts.length < 2) return null;
-                const first = pts[0]!;
-                const d =
-                  `M ${first.x} ${first.y} ` +
-                  pts
-                    .slice(1)
-                    .map((p) => `L ${p.x} ${p.y}`)
-                    .join(' ');
-                return <path key={`ghost-${segment.id}`} d={d} className="cad-ghost-segment" />;
+                return (
+                  <Curve
+                    key={`ghost-${segment.id}`}
+                    segment={segment}
+                    piece={piece}
+                    evaluated={dragGhostEvaluated}
+                    selected={false}
+                    ghost
+                  />
+                );
               })}
             </g>
           )}
@@ -344,12 +297,15 @@ export function Board({
             .map((segment) => {
               const piece = pieceById.get(segment.pieceId);
               if (!piece) return null;
-              return renderSegment(
-                segment,
-                piece,
-                activeEval,
-                selection.kind === 'segment' && selection.id === segment.id,
-                onSelect,
+              return (
+                <Curve
+                  key={segment.id}
+                  segment={segment}
+                  piece={piece}
+                  evaluated={activeEval}
+                  selected={selection.kind === 'segment' && selection.id === segment.id}
+                  onSelect={onSelect}
+                />
               );
             })}
 

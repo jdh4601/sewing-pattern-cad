@@ -1,6 +1,23 @@
 import { evaluateDocument as coreEvaluateDocument } from '../core/evaluate';
+import { flattenCurves as coreFlattenCurves } from '../core/flatten';
+import { curveLength as coreCurveLength } from '../core/length';
 import { NotImplementedError } from '../core/notImplemented';
-import type { Coordinate, EvaluatedDocument, Id, PatternDocument, Vec2 } from '../model/document';
+import {
+  bezierPoint as coreBezierPoint,
+  interpolateSpline as coreInterpolateSpline,
+} from '../core/spline';
+import type {
+  Coordinate,
+  CubicBezier,
+  EvaluatedDocument,
+  GeometryError,
+  Id,
+  PatternDocument,
+  Result,
+  Segment,
+  Vec2,
+} from '../model/document';
+import { SegmentKind } from '../model/document';
 import { evaluateDocumentWorkaround } from './workarounds/evaluateWorkaround';
 import {
   movePointWorkaround,
@@ -8,6 +25,12 @@ import {
   setAxisLockWorkaround,
   setPointCoordinateWorkaround,
 } from './workarounds/pointWorkaround';
+import {
+  bezierPointWorkaround,
+  curveLengthWorkaround,
+  flattenCurvesWorkaround,
+  interpolateSplineWorkaround,
+} from './workarounds/splineWorkaround';
 
 /**
  * Single bridge between UI components and src/core.
@@ -23,6 +46,90 @@ export function evaluatePatternDocument(document: PatternDocument): EvaluatedDoc
     }
     throw error;
   }
+}
+
+export function interpolateSplineDoc(
+  points: readonly Vec2[],
+): Result<CubicBezier[], GeometryError> {
+  try {
+    return coreInterpolateSpline(points);
+  } catch (error: unknown) {
+    if (error instanceof NotImplementedError) {
+      return interpolateSplineWorkaround(points);
+    }
+    throw error;
+  }
+}
+
+export function bezierPointDoc(curve: CubicBezier, t: number): Vec2 {
+  try {
+    return coreBezierPoint(curve, t);
+  } catch (error: unknown) {
+    if (error instanceof NotImplementedError) {
+      return bezierPointWorkaround(curve, t);
+    }
+    throw error;
+  }
+}
+
+export function curveLengthDoc(curves: readonly CubicBezier[], toleranceMm = 0.001): number {
+  try {
+    return coreCurveLength(curves, toleranceMm);
+  } catch (error: unknown) {
+    if (error instanceof NotImplementedError) {
+      return curveLengthWorkaround(curves);
+    }
+    throw error;
+  }
+}
+
+export function flattenCurvesDoc(curves: readonly CubicBezier[], maxDeviationMm = 0.1): Vec2[] {
+  try {
+    return coreFlattenCurves(curves, maxDeviationMm);
+  } catch (error: unknown) {
+    if (error instanceof NotImplementedError) {
+      return flattenCurvesWorkaround(curves, maxDeviationMm);
+    }
+    throw error;
+  }
+}
+
+export interface SegmentMeasurement {
+  lengthMm: number;
+  flattenedCount: number;
+  error?: GeometryError;
+}
+
+export function measureSegmentDoc(
+  segment: Segment,
+  evaluated: EvaluatedDocument,
+): SegmentMeasurement | null {
+  const pts: Vec2[] = [];
+  for (const id of segment.pointIds) {
+    const resolved = evaluated.points.get(id);
+    if (!resolved) return null;
+    pts.push({ x: resolved.x.value, y: resolved.y.value });
+  }
+  if (pts.length < 2) return null;
+
+  if (segment.kind === SegmentKind.Line) {
+    const p0 = pts[0]!;
+    const p1 = pts[1]!;
+    return {
+      lengthMm: Math.hypot(p1.x - p0.x, p1.y - p0.y),
+      flattenedCount: 1,
+    };
+  }
+
+  const spline = interpolateSplineDoc(pts);
+  if (!spline.ok) {
+    return { lengthMm: 0, flattenedCount: 0, error: spline.error };
+  }
+  const flat = flattenCurvesDoc(spline.value, 0.1);
+  return {
+    lengthMm: curveLengthDoc(spline.value, 0.001),
+    flattenedCount: Math.max(0, flat.length - 1),
+  };
 }
 
 export function movePointDoc(

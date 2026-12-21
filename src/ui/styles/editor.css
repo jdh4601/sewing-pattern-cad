@@ -607,3 +607,27 @@ body,
 .error-jump-btn:hover {
   background: #fee2e2;
 }
+
+.cad-segment.has-error {
+  stroke: var(--danger);
+  stroke-dasharray: 3 3;
+}
+
+.cad-error-ring {
+  fill: rgba(185, 28, 28, 0.16);
+  stroke: var(--danger);
+  stroke-width: 1.6;
+  vector-effect: non-scaling-stroke;
+}
+
+.cad-error-label {
+  fill: var(--danger);
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.inspector-segment {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
