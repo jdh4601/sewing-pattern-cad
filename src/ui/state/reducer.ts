@@ -53,6 +53,7 @@ export function createInitialState(initialDoc?: PatternDocument): EditorState {
     evaluated,
     lastValidEvaluated: evaluated,
     dragGhostEvaluated: null,
+    savedDocument: document,
     history: createHistory(document),
     notice: null,
     pieceErrors,
@@ -77,6 +78,13 @@ export function createInitialState(initialDoc?: PatternDocument): EditorState {
   };
 }
 
+function saveStatusFor(
+  document: PatternDocument,
+  savedDocument: PatternDocument | null,
+): SaveStatus {
+  return document === savedDocument ? SaveStatus.Saved : SaveStatus.Unsaved;
+}
+
 function withUpdatedDocument(
   state: EditorState,
   document: PatternDocument,
@@ -96,7 +104,7 @@ function withUpdatedDocument(
     lastModifiedPieceId: modifiedPieceId,
     history: nextHistory,
     notice: null,
-    saveStatus: SaveStatus.Unsaved,
+    saveStatus: saveStatusFor(document, state.savedDocument),
   };
 }
 
@@ -156,6 +164,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
         lastModifiedPieceId: null,
         compareSegments: [null, null],
+        savedDocument: action.document,
         history: createHistory(action.document),
         notice: null,
         selection: { kind: 'none' },
@@ -180,6 +189,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         lastValidEvaluated: evaluated,
         lastModifiedPieceId: null,
         compareSegments: [null, null],
+        savedDocument: blank,
         history: createHistory(blank),
         notice: null,
         selection: { kind: 'none' },
@@ -395,7 +405,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         lastModifiedPieceId: modifiedPiece,
         history: nextHistory,
         notice: null,
-        saveStatus: SaveStatus.Unsaved,
+        saveStatus: saveStatusFor(action.document, state.savedDocument),
         dragGhostEvaluated: null,
       };
     }
@@ -477,16 +487,19 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       if (nextHistory === state.history) return state;
       const doc = nextHistory.present;
       const evaluated = evaluatePatternDocument(doc);
+      const nextSaveStatus = saveStatusFor(doc, state.savedDocument);
       return {
         ...state,
         document: doc,
         evaluated,
         pieceErrors: validateDocumentPiecesDoc(doc, evaluated),
         lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
+        lastModifiedPieceId:
+          nextSaveStatus === SaveStatus.Saved ? null : state.lastModifiedPieceId,
         history: nextHistory,
         dragGhostEvaluated: null,
         notice: null,
-        saveStatus: SaveStatus.Unsaved,
+        saveStatus: nextSaveStatus,
       };
     }
     case 'REDO': {
@@ -494,16 +507,19 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       if (nextHistory === state.history) return state;
       const doc = nextHistory.present;
       const evaluated = evaluatePatternDocument(doc);
+      const nextSaveStatus = saveStatusFor(doc, state.savedDocument);
       return {
         ...state,
         document: doc,
         evaluated,
         pieceErrors: validateDocumentPiecesDoc(doc, evaluated),
         lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
+        lastModifiedPieceId:
+          nextSaveStatus === SaveStatus.Saved ? null : state.lastModifiedPieceId,
         history: nextHistory,
         dragGhostEvaluated: null,
         notice: null,
-        saveStatus: SaveStatus.Unsaved,
+        saveStatus: nextSaveStatus,
       };
     }
     case 'ESCAPE': {
@@ -541,6 +557,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return {
         ...state,
         saveStatus: action.status,
+        savedDocument: action.status === SaveStatus.Saved ? state.document : state.savedDocument,
         notice: action.message
           ? {
               kind: action.status === SaveStatus.Error ? 'error' : 'info',
@@ -636,6 +653,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
         lastModifiedPieceId: null,
         compareSegments: [null, null],
+        savedDocument: null,
         history: createHistory(duplicated),
         selection: { kind: 'none' },
         activePieceId: duplicated.pieces[0]?.id ?? null,

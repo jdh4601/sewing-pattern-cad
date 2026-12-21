@@ -72,6 +72,8 @@ export interface EditorState {
   lastValidEvaluated: EvaluatedDocument;
   /** Snapshot evaluated before drag began, shown as dashed previous outline while dragging. */
   dragGhostEvaluated: EvaluatedDocument | null;
+  /** Document reference matching the last saved/loaded revision, used to compute dirty state. */
+  savedDocument: PatternDocument | null;
   history: DocumentHistory;
   notice: EditorNotice | null;
   pieceErrors: DocumentError[];
