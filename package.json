@@ -1,7 +1,12 @@
 {
-  "name": "pattern-cad",
+  "name": "sewing-pattern-cad",
   "private": true,
   "version": "0.1.0",
+  "description": "Browser-based sewing pattern CAD for Mac: measurements drive formulas, hand corrections survive size changes, DXF and 1:1 PDF export.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jdh4601/sewing-pattern-cad.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

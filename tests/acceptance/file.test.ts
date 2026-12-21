@@ -12,7 +12,7 @@ describe.skipIf(!patternImport)('opening saved pattern documents', () => {
 
   it.each([
     ['unsupported-version', JSON.stringify({ ...skirt, version: skirt.version + 1 })],
-    ['invalid-json', '{"format":"pattern-cad",'],
+    ['invalid-json', '{"format":"sewing-pattern-cad",'],
     ['invalid-document', JSON.stringify({ ...skirt, points: [{ id: 'broken', x: null }] })],
     ['invalid-document', JSON.stringify({
       ...skirt, segments: skirt.segments.map((segment) => ({ ...segment, pointIds: ['missing', 'back-hip'] })),

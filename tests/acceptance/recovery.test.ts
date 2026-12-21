@@ -53,7 +53,7 @@ describe.skipIf(!recovery)('automatic recovery snapshots', () => {
   it('rejects corrupt recovery bytes and leaves them in storage for diagnosis', async () => {
     if (!recovery) throw new Error('Missing recovery operations');
     const storage = recoveryStore().adapter();
-    const broken = '{"format":"pattern-cad","version":1';
+    const broken = '{"format":"sewing-pattern-cad","version":1';
     await storage.write(broken);
     expect(await recovery.loadRecovery(storage)).toMatchObject({ ok: false, error: { code: 'invalid-json' } });
     expect(await storage.read()).toBe(broken);

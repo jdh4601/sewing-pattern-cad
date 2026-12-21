@@ -56,7 +56,7 @@ export class IndexedDBRecoveryStorage implements RecoveryStorage {
   private readonly factory: IDBFactory;
   private readonly name: string;
 
-  constructor(factory: IDBFactory, name = 'pattern-cad-recovery') {
+  constructor(factory: IDBFactory, name = 'sewing-pattern-cad-recovery') {
     this.factory = factory;
     this.name = name;
   }

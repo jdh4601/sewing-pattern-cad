@@ -1,5 +1,5 @@
 {
-  "format": "pattern-cad",
+  "format": "sewing-pattern-cad",
   "version": 1,
   "displayUnit": "mm",
   "meta": {"title": "편집 성능 검사 · 2조각 100점", "practiceOnly": true, "seamAllowanceIncluded": false},

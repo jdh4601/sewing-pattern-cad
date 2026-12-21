@@ -1,4 +1,4 @@
-# pattern-cad — agent rules
+# sewing-pattern-cad — agent rules
 
 Web pattern CAD for Mac (Safari, Chrome). Read `PRD.md`, `PLAN.md` and your brief in `docs/agents/<role>.md` first; task numbers (01–21) and checkpoints (A–G) below refer to PLAN.md §8.
 
@@ -17,7 +17,7 @@ Several agents work in parallel, each in its own git worktree and branch. **Only
 
 - Need a change in a file you do not own (types in `src/model/document.ts`, a new dependency, a core function signature)? Append a request to `docs/contract-requests/<your-role>.md` in your branch, explain why, and continue with a local workaround. The integrator decides and merges.
 - `src/core/*.ts` stubs throw `NotImplementedError`. Their exported signatures are the contract: Dev implements them; UI and QA code against them. Dev may add new exports; changing an existing signature needs a contract request.
-- `reference/` is not in git. The original C++ sources are at `/Users/jayden/Developer/pattern-cad/reference/FT&CP1_PatternCAD/` (read-only).
+- `reference/` is not in git. The original C++ sources are in the main checkout under `reference/FT&CP1_PatternCAD/` (from an agent worktree: `../../pattern-cad/reference/FT&CP1_PatternCAD/`, read-only).
 
 ## Workflow
 
