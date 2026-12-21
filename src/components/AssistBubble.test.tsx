@@ -224,7 +224,11 @@ describe('Task 29: AssistBubble (IME, Esc, question, preview/apply undo, inspect
     fireEvent.change(screen.getByLabelText('자연어 수정 요청'), { target: { value: '5 mm 이동' } });
     fireEvent.click(screen.getByRole('button', { name: '요청 보내기' }));
 
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('잠겨'));
+    await waitFor(() => {
+      const alertText = screen.getByRole('alert').textContent ?? '';
+      expect(alertText.length).toBeGreaterThan(0);
+      expect(alertText).toMatch(/잠긴 축|이동할 수 없습니다/);
+    });
     expect(onApply).not.toHaveBeenCalled();
   });
 });
