@@ -83,7 +83,7 @@ describe('Task 15-17: Export dialog for multi-piece DXF, 1:1 PDF, A4 tiled PDF, 
     const exportBtn = screen.getByRole('button', { name: '내보내기 실행' }) as HTMLButtonElement;
     expect(exportBtn.disabled).toBe(true);
     const alert = screen.getByRole('alert');
-    expect(alert.textContent).toContain('수식 오류');
-    expect(alert.textContent).toContain('외곽선 오류');
+    expect(alert.textContent).toContain('0으로 나눌 수 없습니다');
+    expect(alert.textContent).toContain('열린 외곽선 오류');
   });
 });

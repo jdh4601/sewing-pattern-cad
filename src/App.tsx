@@ -62,15 +62,13 @@ export function App() {
     if (state.saveStatus !== SaveStatus.Unsaved) return;
     if (state.evaluated.errors.length > 0) return;
     const timer = window.setTimeout(() => {
-      void recoveryStorage
-        .save({ document: state.document, savedAt: new Date().toISOString() })
-        .then((res) => {
-          if (!res.ok) {
-            setRecoveryError(res.error.message);
-          } else {
-            setRecoveryError(null);
-          }
-        });
+      void recoveryStorage.save(state.document).then((res) => {
+        if (!res.ok) {
+          setRecoveryError(res.error.message);
+        } else {
+          setRecoveryError(null);
+        }
+      });
     }, 400);
     return () => window.clearTimeout(timer);
   }, [recoveryStorage, state.document, state.evaluated.errors.length, state.saveStatus]);

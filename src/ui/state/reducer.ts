@@ -7,20 +7,21 @@ import {
 } from '../../model/document';
 import { createSquareDocument } from '../../model/samples';
 import {
-  beginHistoryTransaction,
-  commitHistoryTransaction,
+  beginTransaction,
+  cancelTransaction,
+  commitTransaction,
   createHistory,
   deletePointDoc,
   deleteSegmentDoc,
+  doCommand,
   duplicateDocumentDoc,
   evaluatePatternDocument,
   movePointDoc,
-  pushHistory,
-  redoHistory,
+  redo,
   resetPointOffsetDoc,
   setPointAxisLockDoc,
   setPointCoordinateDoc,
-  undoHistory,
+  undo,
   validateDocumentPiecesDoc,
 } from '../coreAdapter';
 import { DEFAULT_VIEWPORT } from '../viewport';
@@ -50,7 +51,7 @@ export function createInitialState(initialDoc?: PatternDocument): EditorState {
     evaluated,
     lastValidEvaluated: evaluated,
     dragGhostEvaluated: null,
-    history: createHistory(),
+    history: createHistory(document),
     notice: null,
     pieceErrors,
     lastModifiedPieceId: null,
@@ -78,6 +79,7 @@ function withUpdatedDocument(
 ): EditorState {
   const evaluated = evaluatePatternDocument(document);
   const pieceErrors = validateDocumentPiecesDoc(document, evaluated);
+  const nextHistory = recordHistory ? doCommand(state.history, document) : state.history;
   return {
     ...state,
     document,
@@ -85,7 +87,7 @@ function withUpdatedDocument(
     pieceErrors,
     lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
     lastModifiedPieceId: modifiedPieceId,
-    history: recordHistory ? pushHistory(state.history, state.document) : state.history,
+    history: nextHistory,
     notice: null,
     saveStatus: SaveStatus.Unsaved,
   };
@@ -146,7 +148,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
         lastModifiedPieceId: null,
         compareSegments: [null, null],
-        history: createHistory(),
+        history: createHistory(action.document),
         notice: null,
         selection: { kind: 'none' },
         activePieceId: action.document.pieces[0]?.id ?? null,
@@ -165,7 +167,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         lastValidEvaluated: evaluated,
         lastModifiedPieceId: null,
         compareSegments: [null, null],
-        history: createHistory(),
+        history: createHistory(blank),
         notice: null,
         selection: { kind: 'none' },
         activePieceId: blank.pieces[0]?.id ?? null,
@@ -325,19 +327,22 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return {
         ...state,
         dragGhostEvaluated: state.evaluated,
-        history: beginHistoryTransaction(state.history, state.document),
+        history: beginTransaction(state.history),
       };
     case 'PREVIEW_DOCUMENT': {
       const evaluated = evaluatePatternDocument(action.document);
+      const nextHistory = doCommand(state.history, action.document);
       return {
         ...state,
         document: action.document,
         evaluated,
+        history: nextHistory,
         lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
       };
     }
     case 'COMMIT_DRAG_DOCUMENT': {
-      const nextHistory = commitHistoryTransaction(state.history, action.document);
+      const withFinal = doCommand(state.history, action.document);
+      const nextHistory = commitTransaction(withFinal);
       const selectedPointId = state.selection.kind === 'point' ? state.selection.id : null;
       const modifiedPiece = selectedPointId
         ? state.document.points.find((p) => p.id === selectedPointId)?.pieceId ??
@@ -351,14 +356,15 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       };
     }
     case 'CANCEL_DRAG': {
-      const restored = state.history.transactionStart ?? action.document;
+      const nextHistory = cancelTransaction(state.history);
+      const restored = nextHistory.present;
       const evaluated = evaluatePatternDocument(restored);
       return {
         ...state,
         document: restored,
         evaluated,
         pieceErrors: validateDocumentPiecesDoc(restored, evaluated),
-        history: { ...state.history, transactionStart: null },
+        history: nextHistory,
         dragGhostEvaluated: null,
       };
     }
@@ -403,9 +409,13 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case 'DELETE_POINT': {
       const result = deletePointDoc(state.document, action.pointId);
       if (!result.ok) {
+        const detail =
+          result.error.code === 'referenced-point' && result.error.segmentId
+            ? `${result.error.message} (참조 선: ${result.error.segmentId})`
+            : result.error.message;
         return {
           ...state,
-          notice: { kind: 'error', message: result.error.message },
+          notice: { kind: 'error', message: detail },
         };
       }
       return {
@@ -419,46 +429,50 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         selection: { kind: 'none' },
       };
     case 'UNDO': {
-      const undone = undoHistory(state.history, state.document);
-      if (!undone) return state;
-      const evaluated = evaluatePatternDocument(undone.document);
+      const nextHistory = undo(state.history);
+      if (nextHistory === state.history) return state;
+      const doc = nextHistory.present;
+      const evaluated = evaluatePatternDocument(doc);
       return {
         ...state,
-        document: undone.document,
+        document: doc,
         evaluated,
-        pieceErrors: validateDocumentPiecesDoc(undone.document, evaluated),
+        pieceErrors: validateDocumentPiecesDoc(doc, evaluated),
         lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
-        history: undone.history,
+        history: nextHistory,
         dragGhostEvaluated: null,
         notice: null,
         saveStatus: SaveStatus.Unsaved,
       };
     }
     case 'REDO': {
-      const redone = redoHistory(state.history, state.document);
-      if (!redone) return state;
-      const evaluated = evaluatePatternDocument(redone.document);
+      const nextHistory = redo(state.history);
+      if (nextHistory === state.history) return state;
+      const doc = nextHistory.present;
+      const evaluated = evaluatePatternDocument(doc);
       return {
         ...state,
-        document: redone.document,
+        document: doc,
         evaluated,
-        pieceErrors: validateDocumentPiecesDoc(redone.document, evaluated),
+        pieceErrors: validateDocumentPiecesDoc(doc, evaluated),
         lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
-        history: redone.history,
+        history: nextHistory,
         dragGhostEvaluated: null,
         notice: null,
         saveStatus: SaveStatus.Unsaved,
       };
     }
     case 'ESCAPE': {
-      if (state.history.transactionStart) {
-        const restored = state.history.transactionStart;
+      if (state.history.transaction) {
+        const nextHistory = cancelTransaction(state.history);
+        const restored = nextHistory.present;
         const evaluated = evaluatePatternDocument(restored);
         return {
           ...state,
           document: restored,
           evaluated,
-          history: { ...state.history, transactionStart: null },
+          pieceErrors: validateDocumentPiecesDoc(restored, evaluated),
+          history: nextHistory,
           dragGhostEvaluated: null,
         };
       }
@@ -569,7 +583,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
         lastModifiedPieceId: null,
         compareSegments: [null, null],
-        history: createHistory(),
+        history: createHistory(duplicated),
         selection: { kind: 'none' },
         activePieceId: duplicated.pieces[0]?.id ?? null,
         notice: { kind: 'info', message: `문서를 복제했습니다: ${duplicated.meta.title}` },

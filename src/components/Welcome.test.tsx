@@ -17,7 +17,7 @@ describe('Task 21: Welcome first-run walkthrough of PRD §2 scenario', () => {
       />,
     );
 
-    expect(screen.getByRole('dialog', { name: 'pattern-cad 시작 안내' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'sewing-pattern-cad 시작 안내' })).toBeTruthy();
     expect(screen.getByText(/260 mm/)).toBeTruthy();
     expect(screen.getByText(/265 mm/)).toBeTruthy();
     expect(screen.getByText(/275 mm/)).toBeTruthy();

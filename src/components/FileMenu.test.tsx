@@ -49,7 +49,7 @@ describe('Task 13: FileMenu open/save .pattern.json and schema validation', () =
     const [filename, content, mime] = onDownloadFile.mock.calls[0] as [string, string, string];
     expect(filename.endsWith('.pattern.json')).toBe(true);
     expect(mime).toBe('application/json');
-    expect(content).toContain('"format": "pattern-cad"');
+    expect(content).toContain('"format": "sewing-pattern-cad"');
     expect(onSaveSuccess).toHaveBeenCalledTimes(1);
   });
 
@@ -69,7 +69,7 @@ describe('Task 13: FileMenu open/save .pattern.json and schema validation', () =
     );
 
     const fileInput = screen.getByLabelText('패턴 파일 열기 선택') as HTMLInputElement;
-    const badFile = new File(['{"format":"pattern-cad","version":99}'], 'bad.pattern.json', {
+    const badFile = new File(['{"format":"sewing-pattern-cad","version":99}'], 'bad.pattern.json', {
       type: 'application/json',
     });
     fireEvent.change(fileInput, { target: { files: [badFile] } });

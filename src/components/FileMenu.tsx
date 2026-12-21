@@ -64,7 +64,7 @@ export function FileMenu({
           multiple: false,
           types: [
             {
-              description: 'pattern-cad 편집 원본',
+              description: 'sewing-pattern-cad 편집 원본',
               accept: { 'application/json': ['.pattern.json', '.json'] },
             },
           ],
@@ -108,7 +108,7 @@ export function FileMenu({
                 suggestedName,
                 types: [
                   {
-                    description: 'pattern-cad 편집 원본',
+                    description: 'sewing-pattern-cad 편집 원본',
                     accept: { 'application/json': ['.pattern.json'] },
                   },
                 ],

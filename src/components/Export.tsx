@@ -4,7 +4,7 @@ import type { DocumentError, EvaluatedDocument, Id, PatternDocument } from '../m
 import { checkExportReadinessDoc, writeDxfDoc, writePdfDoc } from '../ui/coreAdapter';
 import type { DownloadFileFn } from '../ui/downloadHelper';
 import { triggerBrowserDownload } from '../ui/downloadHelper';
-import { formatGeometryError } from '../ui/formulaErrors';
+import { formatAnyDocumentError, formatGeometryError } from '../ui/formulaErrors';
 
 type ExportFormat = 'dxf' | 'pdf-single' | 'pdf-a4';
 
@@ -33,7 +33,7 @@ export function Export({
   const [busy, setBusy] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
-  const readiness = checkExportReadinessDoc(document, evaluated, pieceErrors, selectedPieceIds);
+  const readiness = checkExportReadinessDoc(document, evaluated, selectedPieceIds);
   const baseName = document.meta.title.trim().replace(/[\\/:*?"<>|]+/g, '_') || 'pattern';
 
   const togglePiece = (id: Id) => {
@@ -64,7 +64,6 @@ export function Export({
       const pdfResult = await writePdfDoc(document, evaluated, {
         pieceIds: selectedPieceIds,
         mode: format === 'pdf-single' ? 'single' : 'a4-tiled',
-        includeCheckLines,
       });
       if (!pdfResult.ok) {
         setExportError(formatGeometryError(pdfResult.error));
@@ -156,8 +155,10 @@ export function Export({
           <div className="export-blocked" role="alert">
             <strong>출력 차단 사유</strong>
             <ul>
-              {readiness.reasons.map((reason) => (
-                <li key={reason}>{reason}</li>
+              {readiness.reasons.map((reason, idx) => (
+                <li key={`${reason.field.kind}-${reason.field.id}-${idx}`}>
+                  {formatAnyDocumentError(reason.error)}
+                </li>
               ))}
             </ul>
           </div>

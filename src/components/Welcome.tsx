@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-export const WELCOME_DISMISSED_KEY = 'pattern-cad:welcome-dismissed:v1';
+export const WELCOME_DISMISSED_KEY = 'sewing-pattern-cad:welcome-dismissed:v1';
 
 interface WelcomeProps {
   onStartPractice: () => void;
@@ -33,8 +33,8 @@ export function Welcome({ onStartPractice, onStartBlank, onClose }: WelcomeProps
 
   return (
     <div className="modal-backdrop" role="presentation">
-      <div className="modal-card modal-wide" role="dialog" aria-modal="true" aria-label="pattern-cad 시작 안내">
-        <h2>pattern-cad 시작 안내</h2>
+      <div className="modal-card modal-wide" role="dialog" aria-modal="true" aria-label="sewing-pattern-cad 시작 안내">
+        <h2>sewing-pattern-cad 시작 안내</h2>
         <p>
           치수가 바뀌어도 손으로 다듬은 선과 수식의 관계를 유지하는 Mac용 웹 패턴 CAD입니다.
           모든 계산과 파일 처리는 브라우저 안에서만 실행되며, 도면과 신체 치수를 외부로 전송하지
