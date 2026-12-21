@@ -8,8 +8,10 @@ const keys = [
   'dimensions', 'variables', 'points', 'segments', 'pieces', 'id', 'name', 'label', 'pieceId',
   'x', 'y', 'kind', 'value', 'expression', 'offset', 'locked', 'role', 'pointIds',
   'outline', 'segmentId', 'reversed', 'placement', 'centerlineSegmentId',
+  'annotations', 'path', 'text', 'createdAt', 'status', 'targetIds',
 ];
 
 export function serializeDocument(doc: PatternDocument): string {
-  return JSON.stringify(doc, keys, 2) + '\n';
+  const normalized: PatternDocument = { ...doc, annotations: doc.annotations ?? [] };
+  return JSON.stringify(normalized, keys, 2) + '\n';
 }

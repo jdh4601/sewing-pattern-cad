@@ -14,7 +14,7 @@ it('serializes deterministically and accepts repairable open outlines', () => {
 it('refuses unknown versions, malformed records, invalid names, broken references and formulas', () => {
   const doc = createSquareDocument();
   const parse = (value:unknown) => parseDocument(JSON.stringify(value));
-  expect(parse({...doc,version:2})).toMatchObject({ok:false,error:{code:'unsupported-version'}});
+  expect(parse({...doc,version:3})).toMatchObject({ok:false,error:{code:'unsupported-version'}});
   expect(parseDocument('[]').ok).toBe(false);
   expect(parseDocument('{').ok).toBe(false);
   const p = doc.points[0]!, s = doc.segments[0]!, piece = doc.pieces[0]!;
