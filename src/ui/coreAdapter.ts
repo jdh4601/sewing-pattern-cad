@@ -23,7 +23,6 @@ import {
 import type { FileError } from '../core/import';
 import { parseDocument } from '../core/import';
 import { curveLength } from '../core/length';
-import { writeSinglePagePdf, writeTiledA4Pdf } from '../core/pdf';
 import {
   movePoint,
   resetOffset,
@@ -369,13 +368,11 @@ export interface PdfExportOptions {
   fontBytes?: Uint8Array;
 }
 
-export function writePdfDoc(
+export async function writePdfDoc(
   document: PatternDocument,
   evaluated: EvaluatedDocument,
   options: PdfExportOptions,
 ) {
-  const coreOptions = { pieceIds: options.pieceIds, fontBytes: options.fontBytes };
-  return options.mode === 'single'
-    ? writeSinglePagePdf(document, evaluated, coreOptions)
-    : writeTiledA4Pdf(document, evaluated, coreOptions);
+  const { runLazyPdfExport } = await import('./pdfExportLoader');
+  return runLazyPdfExport(document, evaluated, options);
 }

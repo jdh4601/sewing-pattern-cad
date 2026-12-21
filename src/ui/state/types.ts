@@ -66,6 +66,8 @@ export interface EditorState {
   selection: Selection;
   activePieceId: Id | null;
   viewport: Viewport;
+  /** Incremented whenever a document is opened/loaded so Board fits all pieces to its real dimensions. */
+  fitRequestId: number;
   tool: ToolKind;
   snapSettings: SnapSettings;
   connectMode: ConnectMode;

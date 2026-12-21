@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
+import { evaluatePatternDocument } from './coreAdapter';
+import { createSkirtPracticeDocument } from './fixtures/skirtFixture';
 import {
+  computeDocumentBounds,
   computeViewBox,
   docToScreen,
+  fitBoundsInViewport,
   generateRulerTicks,
   screenToDoc,
   type Viewport,
@@ -38,5 +42,21 @@ describe('viewport mm coordinates', () => {
     expect(majorValues).toContain(0);
     expect(majorValues).toContain(100);
     expect(ticks.some((tick) => !tick.major)).toBe(true);
+  });
+
+  it('computes_multiPieceBounds_andFitsEntirePracticeSkirt', () => {
+    const skirt = createSkirtPracticeDocument();
+    const evaluated = evaluatePatternDocument(skirt);
+    const bounds = computeDocumentBounds(skirt, evaluated);
+    expect(bounds.minX).toBe(0);
+    expect(bounds.maxX).toBeGreaterThanOrEqual(615);
+    expect(bounds.maxY).toBeGreaterThanOrEqual(608);
+
+    const fitted = fitBoundsInViewport(bounds, 760, 520);
+    const viewBox = computeViewBox(fitted, 760, 520);
+    expect(viewBox.x).toBeLessThanOrEqual(bounds.minX);
+    expect(viewBox.y).toBeLessThanOrEqual(bounds.minY);
+    expect(viewBox.x + viewBox.width).toBeGreaterThanOrEqual(bounds.maxX);
+    expect(viewBox.y + viewBox.height).toBeGreaterThanOrEqual(bounds.maxY);
   });
 });

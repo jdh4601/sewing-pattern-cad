@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { App } from '../App';
@@ -31,5 +31,27 @@ describe('Task 01: 100 mm square board and rulers', () => {
     render(<App />);
     expect(screen.getByText('100 mm 사각형')).toBeTruthy();
     expect(screen.getAllByText(/mm/).length).toBeGreaterThan(0);
+  });
+
+  it('fits_allPiecesOfPracticeSkirt_intoViewBoxWhenOpened', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: '연습 패턴 (치마)' }));
+
+    const svg = screen.getByRole('img', { name: '패턴 작업 영역' });
+    const [vx, vy, vw, vh] = (svg.getAttribute('viewBox') ?? '').split(' ').map(Number);
+
+    expect(vx).toBeLessThanOrEqual(0);
+    expect(vy).toBeLessThanOrEqual(0);
+    // Front piece spans x: 0..275, Back piece placed at x: 340 spans 340..615, both y: 0..608
+    expect(vx! + vw!).toBeGreaterThanOrEqual(615);
+    expect(vy! + vh!).toBeGreaterThanOrEqual(608);
+  });
+
+  it('groups_topbarControls_forCleanResponsiveWrapping', () => {
+    const { container } = render(<App />);
+    const topbar = screen.getByRole('banner', { name: '상단 도구 모음' });
+    expect(topbar.querySelector('.topbar-brand')).toBeTruthy();
+    expect(topbar.querySelector('.topbar-actions')).toBeTruthy();
+    expect(container.querySelectorAll('.topbar-group').length).toBeGreaterThanOrEqual(4);
   });
 });

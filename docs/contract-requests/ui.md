@@ -8,3 +8,6 @@ All requested `src/core/*` exports have been delivered on `main` and wired direc
 - `src/core/validate.ts`, `units.ts`, `duplicate.ts`, `compare.ts`: `validateDocumentPieces`, `formatLength`, `parseLength`, `duplicateDocument`, `compareSegments` — wired
 - `src/core/format.ts`, `import.ts`, `recovery.ts`: `serializeDocument`, `parseDocument`, `IndexedDBRecoveryStorage`, `saveRecovery`, `loadRecovery` — wired
 - `src/core/dxf.ts`, `exportCheck.ts`, `pdf.ts`: `writeDxf`, `checkExportReadiness`, `writeSinglePagePdf`, `writeTiledA4Pdf` — wired
+
+## Integrator Note (index.html favicon)
+- Added an inline SVG `data:image/svg+xml` `<link rel="icon">` tag to `index.html` per integrator approval to eliminate the browser `/favicon.ico` 404 without adding extra network requests.

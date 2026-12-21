@@ -113,101 +113,109 @@ export function App() {
     <div className="editor-shell">
       <header className="topbar" aria-label="상단 도구 모음">
         <div className="topbar-brand">
-          <span>sewing-pattern-cad</span>
+          <span className="topbar-app-name">sewing-pattern-cad</span>
           <span className="topbar-title">{state.document.meta.title}</span>
           {state.document.meta.practiceOnly && (
             <span className="badge badge-practice">연습용</span>
           )}
-        </div>
-        <div className="topbar-brand">
-          <button
-            type="button"
-            className="btn"
-            onClick={() => dispatch({ type: 'NEW_BLANK_DOCUMENT' })}
-          >
-            빈 도면
-          </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => dispatch({ type: 'LOAD_DOCUMENT', document: createSquareDocument() })}
-          >
-            새 도면
-          </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() =>
-              dispatch({ type: 'LOAD_DOCUMENT', document: createSkirtPracticeDocument() })
-            }
-          >
-            연습 패턴 (치마)
-          </button>
-          <FileMenu
-            document={state.document}
-            saveStatus={state.saveStatus}
-            onLoadDocument={(doc) => dispatch({ type: 'LOAD_DOCUMENT', document: doc })}
-            onSaveSuccess={(filename) =>
-              dispatch({
-                type: 'SET_SAVE_STATUS',
-                status: SaveStatus.Saved,
-                message: `파일을 저장했습니다: ${filename}`,
-              })
-            }
-            onError={(message) =>
-              dispatch({ type: 'SET_SAVE_STATUS', status: SaveStatus.Error, message })
-            }
-          />
-          <button
-            type="button"
-            className="btn"
-            aria-label="실행 취소"
-            disabled={state.history.past.length === 0}
-            title="실행 취소 (⌘Z)"
-            onClick={() => dispatch({ type: 'UNDO' })}
-          >
-            실행 취소
-          </button>
-          <button
-            type="button"
-            className="btn"
-            aria-label="다시 실행"
-            disabled={state.history.future.length === 0}
-            title="다시 실행 (⇧⌘Z)"
-            onClick={() => dispatch({ type: 'REDO' })}
-          >
-            다시 실행
-          </button>
-          <Download
-            document={state.document}
-            evaluated={state.evaluated}
-            activePieceId={state.activePieceId}
-          />
-          <button
-            type="button"
-            className="btn btn-primary"
-            aria-label="내보내기 대화상자 열기"
-            onClick={() => setShowExportDialog(true)}
-          >
-            내보내기 (DXF/PDF)
-          </button>
-          <button
-            type="button"
-            className="btn"
-            aria-label="인쇄 안내 열기"
-            onClick={() => setShowPrintHelp(true)}
-          >
-            인쇄 안내
-          </button>
-          <button
-            type="button"
-            className="btn"
-            aria-label="시작 안내 열기"
-            onClick={() => setShowWelcome(true)}
-          >
-            시작 안내
-          </button>
           <span className="badge">단위: {state.document.displayUnit}</span>
+        </div>
+        <div className="topbar-actions">
+          <div className="topbar-group" role="group" aria-label="도면 선택">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => dispatch({ type: 'NEW_BLANK_DOCUMENT' })}
+            >
+              빈 도면
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => dispatch({ type: 'LOAD_DOCUMENT', document: createSquareDocument() })}
+            >
+              새 도면
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() =>
+                dispatch({ type: 'LOAD_DOCUMENT', document: createSkirtPracticeDocument() })
+              }
+            >
+              연습 패턴 (치마)
+            </button>
+          </div>
+          <div className="topbar-group">
+            <FileMenu
+              document={state.document}
+              saveStatus={state.saveStatus}
+              onLoadDocument={(doc) => dispatch({ type: 'LOAD_DOCUMENT', document: doc })}
+              onSaveSuccess={(filename) =>
+                dispatch({
+                  type: 'SET_SAVE_STATUS',
+                  status: SaveStatus.Saved,
+                  message: `파일을 저장했습니다: ${filename}`,
+                })
+              }
+              onError={(message) =>
+                dispatch({ type: 'SET_SAVE_STATUS', status: SaveStatus.Error, message })
+              }
+            />
+          </div>
+          <div className="topbar-group" role="group" aria-label="편집 이력">
+            <button
+              type="button"
+              className="btn"
+              aria-label="실행 취소"
+              disabled={state.history.past.length === 0}
+              title="실행 취소 (⌘Z)"
+              onClick={() => dispatch({ type: 'UNDO' })}
+            >
+              실행 취소
+            </button>
+            <button
+              type="button"
+              className="btn"
+              aria-label="다시 실행"
+              disabled={state.history.future.length === 0}
+              title="다시 실행 (⇧⌘Z)"
+              onClick={() => dispatch({ type: 'REDO' })}
+            >
+              다시 실행
+            </button>
+          </div>
+          <div className="topbar-group" role="group" aria-label="출력 및 안내">
+            <Download
+              document={state.document}
+              evaluated={state.evaluated}
+              activePieceId={state.activePieceId}
+            />
+            <button
+              type="button"
+              className="btn btn-primary"
+              aria-label="내보내기 대화상자 열기"
+              onClick={() => setShowExportDialog(true)}
+            >
+              내보내기 (DXF/PDF)
+            </button>
+            <button
+              type="button"
+              className="btn"
+              aria-label="인쇄 안내 열기"
+              onClick={() => setShowPrintHelp(true)}
+            >
+              인쇄 안내
+            </button>
+            <button
+              type="button"
+              className="btn"
+              aria-label="시작 안내 열기"
+              onClick={() => setShowWelcome(true)}
+            >
+              시작 안내
+            </button>
+          </div>
         </div>
       </header>
 
@@ -299,6 +307,7 @@ export function App() {
             lastModifiedPieceId={state.lastModifiedPieceId}
             compareSegments={state.compareSegments}
             viewport={state.viewport}
+            fitRequestId={state.fitRequestId}
             selection={state.selection}
             tool={state.tool}
             snapSettings={state.snapSettings}

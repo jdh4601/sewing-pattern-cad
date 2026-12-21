@@ -1,4 +1,4 @@
-import type { DisplayUnit, Vec2 } from '../model/document';
+import type { DisplayUnit, EvaluatedDocument, PatternDocument, Vec2 } from '../model/document';
 
 export interface Viewport {
   /** Left edge of the board in document mm. */
@@ -93,8 +93,43 @@ export function zoomViewportCentered(
   return zoomViewportAt(viewport, factor, { x: widthPx / 2, y: heightPx / 2 });
 }
 
+export interface DocBounds {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+export function computeDocumentBounds(
+  document: PatternDocument,
+  evaluated: EvaluatedDocument,
+): DocBounds {
+  const pieceById = new Map(document.pieces.map((p) => [p.id, p]));
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+
+  for (const point of document.points) {
+    const piece = pieceById.get(point.pieceId);
+    const resolved = evaluated.points.get(point.id);
+    if (!piece || !resolved) continue;
+    const x = piece.placement.x + resolved.x.value;
+    const y = piece.placement.y + resolved.y.value;
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  }
+
+  if (!Number.isFinite(minX)) {
+    return { minX: 0, minY: 0, maxX: 200, maxY: 200 };
+  }
+  return { minX, minY, maxX, maxY };
+}
+
 export function fitBoundsInViewport(
-  bounds: { minX: number; minY: number; maxX: number; maxY: number },
+  bounds: DocBounds,
   widthPx: number,
   heightPx: number,
   paddingPx = 48,
