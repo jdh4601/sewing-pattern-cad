@@ -11,9 +11,17 @@ import type {
 import { SegmentRole } from '../model/document';
 import type { PointDragSession } from '../ui/drag';
 import { applyPointDragDelta, beginPointDrag, finishPointDrag } from '../ui/drag';
+import type { MousePanSession } from '../ui/gestures';
+import { beginMousePan, updateMousePan, viewportFromWheelEvent } from '../ui/gestures';
 import type { Selection } from '../ui/state/types';
 import type { Viewport } from '../ui/viewport';
-import { computeViewBox, pickRulerSteps, screenToDoc } from '../ui/viewport';
+import {
+  computeViewBox,
+  fitBoundsInViewport,
+  pickRulerSteps,
+  screenToDoc,
+  zoomViewportCentered,
+} from '../ui/viewport';
 import { Curve } from './Curve';
 import { LeftRuler, RULER_SIZE_PX, TopRuler } from './Rulers';
 
@@ -28,6 +36,7 @@ interface BoardProps {
   pointerDoc: Vec2 | null;
   onSelect: (selection: Selection) => void;
   onPointerMoveDoc: (point: Vec2 | null) => void;
+  onViewportChange?: (viewport: Viewport) => void;
   onBeginDrag?: () => void;
   onPreviewDocument?: (document: PatternDocument) => void;
   onCommitDragDocument?: (document: PatternDocument) => void;
@@ -112,6 +121,7 @@ export function Board({
   pointerDoc,
   onSelect,
   onPointerMoveDoc,
+  onViewportChange,
   onBeginDrag,
   onPreviewDocument,
   onCommitDragDocument,
@@ -119,7 +129,29 @@ export function Board({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<PointDragSession | null>(null);
+  const panRef = useRef<MousePanSession | null>(null);
+  const viewportRef = useRef<Viewport>(viewport);
   const [size, setSize] = useState({ width: 760, height: 520 });
+
+  useEffect(() => {
+    viewportRef.current = viewport;
+  }, [viewport]);
+
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg || !onViewportChange) return;
+    const handleWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const rect = svg.getBoundingClientRect();
+      const next = viewportFromWheelEvent(event, viewportRef.current, rect);
+      onViewportChange(next);
+      onPointerMoveDoc(
+        screenToDoc({ x: event.clientX - rect.left, y: event.clientY - rect.top }, next),
+      );
+    };
+    svg.addEventListener('wheel', handleWheel, { passive: false });
+    return () => svg.removeEventListener('wheel', handleWheel);
+  }, [onViewportChange, onPointerMoveDoc]);
 
   useEffect(() => {
     const element = containerRef.current;
@@ -164,7 +196,26 @@ export function Board({
     onBeginDrag?.();
   };
 
+  const handleSvgPointerDown = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (event.button === 1 || (event.button === 0 && event.altKey)) {
+      event.preventDefault();
+      panRef.current = beginMousePan(viewport, { x: event.clientX, y: event.clientY });
+    }
+  };
+
   const handlePointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (panRef.current && onViewportChange) {
+      const next = updateMousePan(panRef.current, { x: event.clientX, y: event.clientY });
+      onViewportChange(next);
+      const svg = svgRef.current;
+      if (svg) {
+        const rect = svg.getBoundingClientRect();
+        onPointerMoveDoc(
+          screenToDoc({ x: event.clientX - rect.left, y: event.clientY - rect.top }, next),
+        );
+      }
+      return;
+    }
     const docPt = clientToDoc(event.clientX, event.clientY);
     if (!docPt) return;
     onPointerMoveDoc(docPt);
@@ -174,12 +225,40 @@ export function Board({
   };
 
   const handlePointerUp = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (panRef.current) {
+      panRef.current = null;
+      return;
+    }
     if (!dragRef.current) return;
     const session = dragRef.current;
     dragRef.current = null;
     const docPt = clientToDoc(event.clientX, event.clientY) ?? session.startDocPoint;
     const finalDoc = finishPointDrag(applyPointDragDelta(session, docPt));
     onCommitDragDocument?.(finalDoc);
+  };
+
+  const handleFitView = () => {
+    if (!onViewportChange) return;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const point of document.points) {
+      const piece = pieceById.get(point.pieceId);
+      const resolved = activeEval.points.get(point.id);
+      if (!piece || !resolved) continue;
+      const x = piece.placement.x + resolved.x.value;
+      const y = piece.placement.y + resolved.y.value;
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }
+    if (!Number.isFinite(minX)) {
+      onViewportChange(fitBoundsInViewport({ minX: 0, minY: 0, maxX: 200, maxY: 200 }, size.width, size.height));
+      return;
+    }
+    onViewportChange(fitBoundsInViewport({ minX, minY, maxX, maxY }, size.width, size.height));
   };
 
   return (
@@ -213,9 +292,13 @@ export function Board({
           viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
           role="img"
           aria-label="패턴 작업 영역"
+          onPointerDown={handleSvgPointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
-          onPointerLeave={() => onPointerMoveDoc(null)}
+          onPointerLeave={() => {
+            panRef.current = null;
+            onPointerMoveDoc(null);
+          }}
           onClick={() => onSelect({ kind: 'none' })}
         >
           <defs>
@@ -327,6 +410,41 @@ export function Board({
             );
           })}
         </svg>
+        {onViewportChange && (
+          <div className="zoom-controls" role="group" aria-label="화면 확대 및 이동 제어">
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-label="축소"
+              onClick={() =>
+                onViewportChange(zoomViewportCentered(viewport, 0.8, size.width, size.height))
+              }
+            >
+              −
+            </button>
+            <span className="zoom-readout" aria-label="현재 배율">
+              {Math.round((viewport.pxPerMm / 3.7795) * 100)}%
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-label="확대"
+              onClick={() =>
+                onViewportChange(zoomViewportCentered(viewport, 1.25, size.width, size.height))
+              }
+            >
+              +
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-label="화면 맞춤"
+              onClick={handleFitView}
+            >
+              맞춤
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

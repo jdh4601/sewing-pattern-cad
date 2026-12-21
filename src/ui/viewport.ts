@@ -60,6 +60,59 @@ export function screenToDoc(point: Vec2, viewport: Viewport): Vec2 {
   };
 }
 
+/** Shifts the viewport when dragging the canvas by (deltaPxX, deltaPxY) screen pixels. */
+export function panViewport(viewport: Viewport, deltaPxX: number, deltaPxY: number): Viewport {
+  return {
+    ...viewport,
+    originX: viewport.originX - deltaPxX / viewport.pxPerMm,
+    originY: viewport.originY - deltaPxY / viewport.pxPerMm,
+  };
+}
+
+/** Scales viewport by `factor` while keeping the document point under `anchorScreenPx` stationary. */
+export function zoomViewportAt(
+  viewport: Viewport,
+  factor: number,
+  anchorScreenPx: Vec2,
+): Viewport {
+  const nextScale = clampScale(viewport.pxPerMm * factor);
+  const anchorDoc = screenToDoc(anchorScreenPx, viewport);
+  return {
+    pxPerMm: nextScale,
+    originX: anchorDoc.x - anchorScreenPx.x / nextScale,
+    originY: anchorDoc.y - anchorScreenPx.y / nextScale,
+  };
+}
+
+export function zoomViewportCentered(
+  viewport: Viewport,
+  factor: number,
+  widthPx: number,
+  heightPx: number,
+): Viewport {
+  return zoomViewportAt(viewport, factor, { x: widthPx / 2, y: heightPx / 2 });
+}
+
+export function fitBoundsInViewport(
+  bounds: { minX: number; minY: number; maxX: number; maxY: number },
+  widthPx: number,
+  heightPx: number,
+  paddingPx = 48,
+): Viewport {
+  const spanX = Math.max(10, bounds.maxX - bounds.minX);
+  const spanY = Math.max(10, bounds.maxY - bounds.minY);
+  const availW = Math.max(60, widthPx - paddingPx * 2);
+  const availH = Math.max(60, heightPx - paddingPx * 2);
+  const pxPerMm = clampScale(Math.min(availW / spanX, availH / spanY));
+  const centerX = (bounds.minX + bounds.maxX) / 2;
+  const centerY = (bounds.minY + bounds.maxY) / 2;
+  return {
+    pxPerMm,
+    originX: centerX - widthPx / (2 * pxPerMm),
+    originY: centerY - heightPx / (2 * pxPerMm),
+  };
+}
+
 export function pickRulerSteps(pxPerMm: number): { minorMm: number; majorMm: number } {
   const candidates = [
     { minorMm: 1, majorMm: 10 },

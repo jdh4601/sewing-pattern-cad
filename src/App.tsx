@@ -83,6 +83,7 @@ export function App() {
             pointerDoc={state.pointerDoc}
             onSelect={(selection) => dispatch({ type: 'SELECT', selection })}
             onPointerMoveDoc={(point) => dispatch({ type: 'SET_POINTER', point })}
+            onViewportChange={(viewport) => dispatch({ type: 'SET_VIEWPORT', viewport })}
             onBeginDrag={() => dispatch({ type: 'BEGIN_DRAG_PREVIEW' })}
             onPreviewDocument={(document) => dispatch({ type: 'PREVIEW_DOCUMENT', document })}
             onCommitDragDocument={(document) =>
