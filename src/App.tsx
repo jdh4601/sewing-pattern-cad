@@ -2,6 +2,9 @@ import { useReducer } from 'react';
 
 import { Board } from './components/Board';
 import { Fields } from './components/Fields';
+import { Inspector } from './components/Inspector';
+import { createSquareDocument } from './model/samples';
+import { createSkirtPracticeDocument } from './ui/fixtures/skirtFixture';
 import { createInitialState, editorReducer } from './ui/state/reducer';
 import './ui/styles/editor.css';
 
@@ -23,6 +26,22 @@ export function App() {
           )}
         </div>
         <div className="topbar-brand">
+          <button
+            type="button"
+            className="btn"
+            onClick={() => dispatch({ type: 'LOAD_DOCUMENT', document: createSquareDocument() })}
+          >
+            새 도면
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() =>
+              dispatch({ type: 'LOAD_DOCUMENT', document: createSkirtPracticeDocument() })
+            }
+          >
+            연습 패턴 (치마)
+          </button>
           <span className="badge">단위: {state.document.displayUnit}</span>
         </div>
       </header>
@@ -36,6 +55,7 @@ export function App() {
           <Fields
             document={state.document}
             evaluated={state.evaluated}
+            focusedVariableId={state.focusedVariableId}
             onUpdateDimension={(id, patch) => dispatch({ type: 'UPDATE_DIMENSION', id, patch })}
             onAddDimension={(name, value) => dispatch({ type: 'ADD_DIMENSION', name, value })}
             onRemoveDimension={(id) => dispatch({ type: 'REMOVE_DIMENSION', id })}
@@ -50,20 +70,37 @@ export function App() {
             document={state.document}
             evaluated={state.evaluated}
             lastValidEvaluated={state.lastValidEvaluated}
+            dragGhostEvaluated={state.dragGhostEvaluated}
             viewport={state.viewport}
             selection={state.selection}
             showGuides={state.showGuides}
             pointerDoc={state.pointerDoc}
             onSelect={(selection) => dispatch({ type: 'SELECT', selection })}
             onPointerMoveDoc={(point) => dispatch({ type: 'SET_POINTER', point })}
+            onBeginDrag={() => dispatch({ type: 'BEGIN_DRAG_PREVIEW' })}
+            onPreviewDocument={(document) => dispatch({ type: 'PREVIEW_DOCUMENT', document })}
+            onCommitDragDocument={(document) =>
+              dispatch({ type: 'COMMIT_DRAG_DOCUMENT', document })
+            }
           />
         </main>
 
         <aside className="panel-right" aria-label="속성 패널">
-          <section className="panel-section">
-            <h2>속성</h2>
-            <p className="muted">작업 영역에서 점이나 선을 선택하세요.</p>
-          </section>
+          <Inspector
+            document={state.document}
+            evaluated={state.evaluated}
+            selection={state.selection}
+            onUpdatePointCoord={(pointId, axis, coordinate) =>
+              dispatch({ type: 'UPDATE_POINT_COORD', pointId, axis, coordinate })
+            }
+            onResetPointOffset={(pointId, axis) =>
+              dispatch({ type: 'RESET_POINT_OFFSET', pointId, axis })
+            }
+            onToggleAxisLock={(pointId, axis, locked) =>
+              dispatch({ type: 'TOGGLE_AXIS_LOCK', pointId, axis, locked })
+            }
+            onSelectError={(field) => dispatch({ type: 'JUMP_TO_ERROR', field })}
+          />
         </aside>
       </div>
 

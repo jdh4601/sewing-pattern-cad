@@ -1,6 +1,11 @@
 import type { PatternDocument } from '../../model/document';
 import { createSquareDocument } from '../../model/samples';
-import { evaluatePatternDocument } from '../coreAdapter';
+import {
+  evaluatePatternDocument,
+  resetPointOffsetDoc,
+  setPointAxisLockDoc,
+  setPointCoordinateDoc,
+} from '../coreAdapter';
 import { DEFAULT_VIEWPORT } from '../viewport';
 import type { EditorAction, EditorState } from './types';
 import { SaveStatus, ToolKind } from './types';
@@ -12,6 +17,8 @@ export function createInitialState(initialDoc?: PatternDocument): EditorState {
     document,
     evaluated,
     lastValidEvaluated: evaluated,
+    dragGhostEvaluated: null,
+    focusedVariableId: null,
     selection: { kind: 'none' },
     activePieceId: document.pieces[0]?.id ?? null,
     viewport: DEFAULT_VIEWPORT,
@@ -105,5 +112,58 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         ...state.document,
         variables: state.document.variables.filter((v) => v.id !== action.id),
       });
+    case 'BEGIN_DRAG_PREVIEW':
+      return { ...state, dragGhostEvaluated: state.evaluated };
+    case 'PREVIEW_DOCUMENT': {
+      const evaluated = evaluatePatternDocument(action.document);
+      return {
+        ...state,
+        document: action.document,
+        evaluated,
+        lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
+      };
+    }
+    case 'COMMIT_DRAG_DOCUMENT':
+      return {
+        ...withUpdatedDocument(state, action.document),
+        dragGhostEvaluated: null,
+      };
+    case 'CANCEL_DRAG': {
+      const evaluated = evaluatePatternDocument(action.document);
+      return {
+        ...state,
+        document: action.document,
+        evaluated,
+        dragGhostEvaluated: null,
+      };
+    }
+    case 'UPDATE_POINT_COORD':
+      return withUpdatedDocument(
+        state,
+        setPointCoordinateDoc(state.document, action.pointId, action.axis, action.coordinate),
+      );
+    case 'RESET_POINT_OFFSET':
+      return withUpdatedDocument(
+        state,
+        resetPointOffsetDoc(state.document, action.pointId, action.axis),
+      );
+    case 'TOGGLE_AXIS_LOCK':
+      return withUpdatedDocument(
+        state,
+        setPointAxisLockDoc(state.document, action.pointId, action.axis, action.locked),
+      );
+    case 'JUMP_TO_ERROR': {
+      const { field } = action;
+      if (field.kind === 'variable') {
+        return { ...state, focusedVariableId: field.id };
+      }
+      if (field.kind === 'point') {
+        return { ...state, selection: { kind: 'point', id: field.id }, focusedVariableId: null };
+      }
+      if (field.kind === 'segment') {
+        return { ...state, selection: { kind: 'segment', id: field.id }, focusedVariableId: null };
+      }
+      return { ...state, selection: { kind: 'piece', id: field.id }, activePieceId: field.id, focusedVariableId: null };
+    }
   }
 }

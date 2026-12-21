@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import type {
   EvaluatedDocument,
+  Id,
   PatternDocument,
   PatternPoint,
   Piece,
@@ -9,6 +10,8 @@ import type {
   Vec2,
 } from '../model/document';
 import { SegmentRole } from '../model/document';
+import type { PointDragSession } from '../ui/drag';
+import { applyPointDragDelta, beginPointDrag, finishPointDrag } from '../ui/drag';
 import type { Selection } from '../ui/state/types';
 import type { Viewport } from '../ui/viewport';
 import { computeViewBox, pickRulerSteps, screenToDoc } from '../ui/viewport';
@@ -18,12 +21,16 @@ interface BoardProps {
   document: PatternDocument;
   evaluated: EvaluatedDocument;
   lastValidEvaluated: EvaluatedDocument;
+  dragGhostEvaluated?: EvaluatedDocument | null;
   viewport: Viewport;
   selection: Selection;
   showGuides: boolean;
   pointerDoc: Vec2 | null;
   onSelect: (selection: Selection) => void;
   onPointerMoveDoc: (point: Vec2 | null) => void;
+  onBeginDrag?: () => void;
+  onPreviewDocument?: (document: PatternDocument) => void;
+  onCommitDragDocument?: (document: PatternDocument) => void;
 }
 
 function getPointStateKind(point: PatternPoint): 'free' | 'formula' | 'corrected' {
@@ -35,14 +42,23 @@ function getPointStateKind(point: PatternPoint): 'free' | 'formula' | 'corrected
   return hasOffset ? 'corrected' : 'formula';
 }
 
-function renderPointMarker(
-  point: PatternPoint,
-  pos: Vec2,
-  piece: Piece,
-  radiusMm: number,
-  selected: boolean,
-  onSelect: (selection: Selection) => void,
-) {
+function PointMarker({
+  point,
+  pos,
+  piece,
+  radiusMm,
+  selected,
+  onSelect,
+  onPointerDown,
+}: {
+  point: PatternPoint;
+  pos: Vec2;
+  piece: Piece;
+  radiusMm: number;
+  selected: boolean;
+  onSelect: (selection: Selection) => void;
+  onPointerDown: (event: React.PointerEvent<SVGGElement>, pointId: Id) => void;
+}) {
   const stateKind = getPointStateKind(point);
   const absX = piece.placement.x + pos.x;
   const absY = piece.placement.y + pos.y;
@@ -52,7 +68,6 @@ function renderPointMarker(
 
   return (
     <g
-      key={point.id}
       data-point-id={point.id}
       data-point-state={stateKind}
       data-doc-x={String(pos.x)}
@@ -61,6 +76,7 @@ function renderPointMarker(
       role="button"
       tabIndex={0}
       aria-label={ariaLabel}
+      onPointerDown={(event) => onPointerDown(event, point.id)}
       onClick={(event) => {
         event.stopPropagation();
         onSelect({ kind: 'point', id: point.id });
@@ -130,14 +146,20 @@ export function Board({
   document,
   evaluated,
   lastValidEvaluated,
+  dragGhostEvaluated = null,
   viewport,
   selection,
   showGuides,
   pointerDoc,
   onSelect,
   onPointerMoveDoc,
+  onBeginDrag,
+  onPreviewDocument,
+  onCommitDragDocument,
 }: BoardProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const dragRef = useRef<PointDragSession | null>(null);
   const [size, setSize] = useState({ width: 760, height: 520 });
 
   useEffect(() => {
@@ -166,10 +188,39 @@ export function Board({
   const pointRadiusMm = Math.max(1.2, 4.5 / viewport.pxPerMm);
   const pieceById = new Map(document.pieces.map((p) => [p.id, p]));
 
-  const handleMouseMove = (event: React.MouseEvent<SVGSVGElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const screenPt = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-    onPointerMoveDoc(screenToDoc(screenPt, viewport));
+  const clientToDoc = (clientX: number, clientY: number): Vec2 | null => {
+    const svg = svgRef.current;
+    if (!svg) return null;
+    const rect = svg.getBoundingClientRect();
+    return screenToDoc({ x: clientX - rect.left, y: clientY - rect.top }, viewport);
+  };
+
+  const handlePointPointerDown = (event: React.PointerEvent<SVGGElement>, pointId: Id) => {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    const docPt = clientToDoc(event.clientX, event.clientY);
+    if (!docPt) return;
+    onSelect({ kind: 'point', id: pointId });
+    dragRef.current = beginPointDrag(document, pointId, docPt);
+    onBeginDrag?.();
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
+    const docPt = clientToDoc(event.clientX, event.clientY);
+    if (!docPt) return;
+    onPointerMoveDoc(docPt);
+    if (dragRef.current && onPreviewDocument) {
+      onPreviewDocument(applyPointDragDelta(dragRef.current, docPt));
+    }
+  };
+
+  const handlePointerUp = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (!dragRef.current) return;
+    const session = dragRef.current;
+    dragRef.current = null;
+    const docPt = clientToDoc(event.clientX, event.clientY) ?? session.startDocPoint;
+    const finalDoc = finishPointDrag(applyPointDragDelta(session, docPt));
+    onCommitDragDocument?.(finalDoc);
   };
 
   return (
@@ -196,14 +247,16 @@ export function Board({
           </div>
         )}
         <svg
+          ref={svgRef}
           className={`board-svg${hasErrors ? ' is-stale' : ''}`}
           width={size.width}
           height={size.height}
           viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
           role="img"
           aria-label="패턴 작업 영역"
-          onMouseMove={handleMouseMove}
-          onMouseLeave={() => onPointerMoveDoc(null)}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerLeave={() => onPointerMoveDoc(null)}
           onClick={() => onSelect({ kind: 'none' })}
         >
           <defs>
@@ -261,6 +314,31 @@ export function Board({
             vectorEffect="non-scaling-stroke"
           />
 
+          {dragGhostEvaluated && (
+            <g className="cad-ghost-layer" aria-hidden="true">
+              {document.segments.map((segment) => {
+                const piece = pieceById.get(segment.pieceId);
+                if (!piece) return null;
+                const pts = segment.pointIds
+                  .map((id) => dragGhostEvaluated.points.get(id))
+                  .filter((p): p is NonNullable<typeof p> => p !== undefined)
+                  .map((p) => ({
+                    x: piece.placement.x + p.x.value,
+                    y: piece.placement.y + p.y.value,
+                  }));
+                if (pts.length < 2) return null;
+                const first = pts[0]!;
+                const d =
+                  `M ${first.x} ${first.y} ` +
+                  pts
+                    .slice(1)
+                    .map((p) => `L ${p.x} ${p.y}`)
+                    .join(' ');
+                return <path key={`ghost-${segment.id}`} d={d} className="cad-ghost-segment" />;
+              })}
+            </g>
+          )}
+
           {document.segments
             .filter((seg) => showGuides || seg.role !== SegmentRole.Guide)
             .map((segment) => {
@@ -279,13 +357,17 @@ export function Board({
             const piece = pieceById.get(point.pieceId);
             const resolved = activeEval.points.get(point.id);
             if (!piece || !resolved) return null;
-            return renderPointMarker(
-              point,
-              { x: resolved.x.value, y: resolved.y.value },
-              piece,
-              pointRadiusMm,
-              selection.kind === 'point' && selection.id === point.id,
-              onSelect,
+            return (
+              <PointMarker
+                key={point.id}
+                point={point}
+                pos={{ x: resolved.x.value, y: resolved.y.value }}
+                piece={piece}
+                radiusMm={pointRadiusMm}
+                selected={selection.kind === 'point' && selection.id === point.id}
+                onSelect={onSelect}
+                onPointerDown={handlePointPointerDown}
+              />
             );
           })}
         </svg>

@@ -1,6 +1,8 @@
 import type {
+  Coordinate,
   Dimension,
   EvaluatedDocument,
+  FieldRef,
   Id,
   PatternDocument,
   Variable,
@@ -36,6 +38,9 @@ export interface EditorState {
   evaluated: EvaluatedDocument;
   /** Last error-free evaluated geometry, shown dimmed when formula errors occur (PLAN §4). */
   lastValidEvaluated: EvaluatedDocument;
+  /** Snapshot evaluated before drag began, shown as dashed previous outline while dragging. */
+  dragGhostEvaluated: EvaluatedDocument | null;
+  focusedVariableId: Id | null;
   selection: Selection;
   activePieceId: Id | null;
   viewport: Viewport;
@@ -58,4 +63,12 @@ export type EditorAction =
   | { type: 'REMOVE_DIMENSION'; id: Id }
   | { type: 'UPDATE_VARIABLE'; id: Id; patch: Partial<Pick<Variable, 'name' | 'expression'>> }
   | { type: 'ADD_VARIABLE'; name: string; expression: string }
-  | { type: 'REMOVE_VARIABLE'; id: Id };
+  | { type: 'REMOVE_VARIABLE'; id: Id }
+  | { type: 'BEGIN_DRAG_PREVIEW' }
+  | { type: 'PREVIEW_DOCUMENT'; document: PatternDocument }
+  | { type: 'COMMIT_DRAG_DOCUMENT'; document: PatternDocument }
+  | { type: 'CANCEL_DRAG'; document: PatternDocument }
+  | { type: 'UPDATE_POINT_COORD'; pointId: Id; axis: 'x' | 'y'; coordinate: Coordinate }
+  | { type: 'RESET_POINT_OFFSET'; pointId: Id; axis: 'x' | 'y' }
+  | { type: 'TOGGLE_AXIS_LOCK'; pointId: Id; axis: 'x' | 'y'; locked: boolean }
+  | { type: 'JUMP_TO_ERROR'; field: FieldRef };
