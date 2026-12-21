@@ -1,18 +1,25 @@
-import { useEffect, useReducer } from 'react';
+import { useEffect, useMemo, useReducer, useState } from 'react';
 
 import { Board } from './components/Board';
 import { Download } from './components/Download';
 import { Fields } from './components/Fields';
+import { FileMenu } from './components/FileMenu';
 import { Inspector } from './components/Inspector';
 import { Measure } from './components/Measure';
 import { Pieces } from './components/Pieces';
+import { RecoveryDialog } from './components/RecoveryDialog';
 import { Toolbar } from './components/Toolbar';
 import { createSquareDocument } from './model/samples';
-import { compareSegmentsDoc, formatDisplayLength } from './ui/coreAdapter';
+import type { RecoverySnapshot } from './ui/coreAdapter';
+import {
+  compareSegmentsDoc,
+  createBrowserRecoveryStorage,
+  formatDisplayLength,
+} from './ui/coreAdapter';
 import { createSkirtPracticeDocument } from './ui/fixtures/skirtFixture';
 import { fromDomKeyboardEvent } from './ui/shortcuts';
 import { createInitialState, editorReducer } from './ui/state/reducer';
-import { ToolKind } from './ui/state/types';
+import { SaveStatus, ToolKind } from './ui/state/types';
 import './ui/styles/editor.css';
 
 const TOOL_LABELS: Record<ToolKind, string> = {
@@ -26,6 +33,41 @@ const TOOL_LABELS: Record<ToolKind, string> = {
 
 export function App() {
   const [state, dispatch] = useReducer(editorReducer, undefined, () => createInitialState());
+  const recoveryStorage = useMemo(() => createBrowserRecoveryStorage(), []);
+  const [recoverySnapshot, setRecoverySnapshot] = useState<RecoverySnapshot | null>(null);
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void recoveryStorage.load().then((result) => {
+      if (!active) return;
+      if (result.ok && result.value) {
+        setRecoverySnapshot(result.value);
+      } else if (!result.ok) {
+        setRecoveryError(result.error.message);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [recoveryStorage]);
+
+  useEffect(() => {
+    if (state.saveStatus !== SaveStatus.Unsaved) return;
+    if (state.evaluated.errors.length > 0) return;
+    const timer = window.setTimeout(() => {
+      void recoveryStorage
+        .save({ document: state.document, savedAt: new Date().toISOString() })
+        .then((res) => {
+          if (!res.ok) {
+            setRecoveryError(res.error.message);
+          } else {
+            setRecoveryError(null);
+          }
+        });
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [recoveryStorage, state.document, state.evaluated.errors.length, state.saveStatus]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -97,6 +139,21 @@ export function App() {
           >
             연습 패턴 (치마)
           </button>
+          <FileMenu
+            document={state.document}
+            saveStatus={state.saveStatus}
+            onLoadDocument={(doc) => dispatch({ type: 'LOAD_DOCUMENT', document: doc })}
+            onSaveSuccess={(filename) =>
+              dispatch({
+                type: 'SET_SAVE_STATUS',
+                status: SaveStatus.Saved,
+                message: `파일을 저장했습니다: ${filename}`,
+              })
+            }
+            onError={(message) =>
+              dispatch({ type: 'SET_SAVE_STATUS', status: SaveStatus.Error, message })
+            }
+          />
           <button
             type="button"
             className="btn"
@@ -161,6 +218,19 @@ export function App() {
         </aside>
 
         <main className="workspace-center">
+          {recoveryError && (
+            <div className="notice-banner notice-error" role="alert">
+              <span>{recoveryError}</span>
+              <button
+                type="button"
+                className="btn-icon"
+                aria-label="자동 복구 오류 닫기"
+                onClick={() => setRecoveryError(null)}
+              >
+                ×
+              </button>
+            </div>
+          )}
           {state.notice && (
             <div
               className={`notice-banner notice-${state.notice.kind}`}
@@ -282,6 +352,20 @@ export function App() {
           <span>도구: {TOOL_LABELS[state.tool]}</span>
         </div>
       </footer>
+      {recoverySnapshot && (
+        <RecoveryDialog
+          snapshot={recoverySnapshot}
+          onRestore={(doc) => {
+            dispatch({ type: 'LOAD_DOCUMENT', document: doc });
+            setRecoverySnapshot(null);
+          }}
+          onDiscard={() => {
+            void recoveryStorage.clear();
+            setRecoverySnapshot(null);
+          }}
+          onClose={() => setRecoverySnapshot(null)}
+        />
+      )}
     </div>
   );
 }

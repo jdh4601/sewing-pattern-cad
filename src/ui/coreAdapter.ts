@@ -23,6 +23,12 @@ import type {
 import { SegmentKind } from '../model/document';
 import { writeDxfWorkaround } from './workarounds/dxfWorkaround';
 import { evaluateDocumentWorkaround } from './workarounds/evaluateWorkaround';
+import type { FileError, RecoverySnapshot, RecoveryStorage } from './workarounds/fileWorkaround';
+import {
+  createBrowserRecoveryStorage,
+  parseDocumentWorkaround,
+  serializeDocumentWorkaround,
+} from './workarounds/fileWorkaround';
 import type { DocumentHistory } from './workarounds/historyWorkaround';
 import {
   beginHistoryTransaction,
@@ -171,16 +177,33 @@ export function writeDxfDoc(
   }
 }
 
-export type { DocumentHistory, SegmentComparison, SnapOptions, SnapTarget };
+export type {
+  DocumentHistory,
+  FileError,
+  RecoverySnapshot,
+  RecoveryStorage,
+  SegmentComparison,
+  SnapOptions,
+  SnapTarget,
+};
 export {
   beginHistoryTransaction,
   commitHistoryTransaction,
+  createBrowserRecoveryStorage,
   createHistory,
   formatDisplayLength,
   pushHistory,
   redoHistory,
   undoHistory,
 };
+
+export function serializeDocumentDoc(document: PatternDocument): string {
+  return serializeDocumentWorkaround(document);
+}
+
+export function parseDocumentDoc(raw: string): Result<PatternDocument, FileError> {
+  return parseDocumentWorkaround(raw);
+}
 
 export function validateDocumentPiecesDoc(
   document: PatternDocument,

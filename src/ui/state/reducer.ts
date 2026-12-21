@@ -469,6 +469,19 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     }
     case 'CLEAR_NOTICE':
       return { ...state, notice: null };
+    case 'SET_NOTICE':
+      return { ...state, notice: action.notice };
+    case 'SET_SAVE_STATUS':
+      return {
+        ...state,
+        saveStatus: action.status,
+        notice: action.message
+          ? {
+              kind: action.status === SaveStatus.Error ? 'error' : 'info',
+              message: action.message,
+            }
+          : state.notice,
+      };
     case 'JUMP_TO_ERROR': {
       const { field } = action;
       if (field.kind === 'variable') {

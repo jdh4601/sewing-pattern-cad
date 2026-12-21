@@ -113,6 +113,8 @@ export type EditorAction =
   | { type: 'REDO' }
   | { type: 'ESCAPE' }
   | { type: 'CLEAR_NOTICE' }
+  | { type: 'SET_NOTICE'; notice: EditorNotice }
+  | { type: 'SET_SAVE_STATUS'; status: SaveStatus; message?: string }
   | { type: 'JUMP_TO_ERROR'; field: FieldRef }
   | { type: 'JUMP_TO_GEOMETRY_ERROR'; error: DocumentError }
   | { type: 'RENAME_PIECE'; pieceId: Id; name: string }
