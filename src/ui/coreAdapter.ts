@@ -23,6 +23,8 @@ import type {
 import { SegmentKind } from '../model/document';
 import { writeDxfWorkaround } from './workarounds/dxfWorkaround';
 import { evaluateDocumentWorkaround } from './workarounds/evaluateWorkaround';
+import type { ExportReadiness, PdfExportOptions } from './workarounds/exportWorkaround';
+import { checkExportReadinessWorkaround, writePdfWorkaround } from './workarounds/exportWorkaround';
 import type { FileError, RecoverySnapshot, RecoveryStorage } from './workarounds/fileWorkaround';
 import {
   createBrowserRecoveryStorage,
@@ -179,7 +181,9 @@ export function writeDxfDoc(
 
 export type {
   DocumentHistory,
+  ExportReadiness,
   FileError,
+  PdfExportOptions,
   RecoverySnapshot,
   RecoveryStorage,
   SegmentComparison,
@@ -243,6 +247,23 @@ export function findSnapTargetDoc(
   options: SnapOptions,
 ): SnapTarget | null {
   return findSnapTargetWorkaround(document, evaluated, cursorDoc, options);
+}
+
+export function checkExportReadinessDoc(
+  document: PatternDocument,
+  evaluated: EvaluatedDocument,
+  pieceErrors: readonly DocumentError[],
+  pieceIds: readonly Id[],
+): ExportReadiness {
+  return checkExportReadinessWorkaround(document, evaluated, pieceErrors, pieceIds);
+}
+
+export function writePdfDoc(
+  document: PatternDocument,
+  evaluated: EvaluatedDocument,
+  options: PdfExportOptions,
+): Promise<Result<Uint8Array, GeometryError>> {
+  return writePdfWorkaround(document, evaluated, options);
 }
 
 export function movePointDoc(

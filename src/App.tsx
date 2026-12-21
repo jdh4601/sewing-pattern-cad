@@ -2,11 +2,13 @@ import { useEffect, useMemo, useReducer, useState } from 'react';
 
 import { Board } from './components/Board';
 import { Download } from './components/Download';
+import { Export } from './components/Export';
 import { Fields } from './components/Fields';
 import { FileMenu } from './components/FileMenu';
 import { Inspector } from './components/Inspector';
 import { Measure } from './components/Measure';
 import { Pieces } from './components/Pieces';
+import { PrintHelp } from './components/PrintHelp';
 import { RecoveryDialog } from './components/RecoveryDialog';
 import { Toolbar } from './components/Toolbar';
 import { createSquareDocument } from './model/samples';
@@ -36,6 +38,8 @@ export function App() {
   const recoveryStorage = useMemo(() => createBrowserRecoveryStorage(), []);
   const [recoverySnapshot, setRecoverySnapshot] = useState<RecoverySnapshot | null>(null);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
+  const [showExportDialog, setShowExportDialog] = useState(false);
+  const [showPrintHelp, setShowPrintHelp] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -179,6 +183,22 @@ export function App() {
             evaluated={state.evaluated}
             activePieceId={state.activePieceId}
           />
+          <button
+            type="button"
+            className="btn btn-primary"
+            aria-label="내보내기 대화상자 열기"
+            onClick={() => setShowExportDialog(true)}
+          >
+            내보내기 (DXF/PDF)
+          </button>
+          <button
+            type="button"
+            className="btn"
+            aria-label="인쇄 안내 열기"
+            onClick={() => setShowPrintHelp(true)}
+          >
+            인쇄 안내
+          </button>
           <span className="badge">단위: {state.document.displayUnit}</span>
         </div>
       </header>
@@ -352,6 +372,21 @@ export function App() {
           <span>도구: {TOOL_LABELS[state.tool]}</span>
         </div>
       </footer>
+      {showExportDialog && (
+        <Export
+          document={state.document}
+          evaluated={state.evaluated}
+          pieceErrors={state.pieceErrors}
+          onClose={() => setShowExportDialog(false)}
+          onOpenPrintHelp={() => {
+            setShowExportDialog(false);
+            setShowPrintHelp(true);
+          }}
+        />
+      )}
+
+      {showPrintHelp && <PrintHelp onClose={() => setShowPrintHelp(false)} />}
+
       {recoverySnapshot && (
         <RecoveryDialog
           snapshot={recoverySnapshot}
