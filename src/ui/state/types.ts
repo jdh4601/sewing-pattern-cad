@@ -1,0 +1,111 @@
+import type {
+  Coordinate,
+  Dimension,
+  EvaluatedDocument,
+  FieldRef,
+  Id,
+  PatternDocument,
+  Variable,
+  Vec2,
+} from '../../model/document';
+import type { DocumentHistory, SnapTarget } from '../coreAdapter';
+import type { Viewport } from '../viewport';
+
+export interface EditorNotice {
+  kind: 'info' | 'error';
+  message: string;
+}
+
+export type ConnectMode = 'connect' | 'align';
+
+export interface SnapSettings {
+  endpoint: boolean;
+  midpoint: boolean;
+  grid: boolean;
+  gridStepMm: number;
+}
+
+export const ToolKind = {
+  Select: 'select',
+  Point: 'point',
+  Line: 'line',
+  Spline: 'spline',
+  MovePiece: 'move-piece',
+  Measure: 'measure',
+} as const;
+export type ToolKind = (typeof ToolKind)[keyof typeof ToolKind];
+
+export type Selection =
+  | { kind: 'none' }
+  | { kind: 'point'; id: Id }
+  | { kind: 'segment'; id: Id }
+  | { kind: 'piece'; id: Id };
+
+export const SaveStatus = {
+  Saved: 'saved',
+  Unsaved: 'unsaved',
+  Error: 'error',
+} as const;
+export type SaveStatus = (typeof SaveStatus)[keyof typeof SaveStatus];
+
+export interface EditorState {
+  document: PatternDocument;
+  evaluated: EvaluatedDocument;
+  /** Last error-free evaluated geometry, shown dimmed when formula errors occur (PLAN §4). */
+  lastValidEvaluated: EvaluatedDocument;
+  /** Snapshot evaluated before drag began, shown as dashed previous outline while dragging. */
+  dragGhostEvaluated: EvaluatedDocument | null;
+  history: DocumentHistory;
+  notice: EditorNotice | null;
+  focusedVariableId: Id | null;
+  selection: Selection;
+  activePieceId: Id | null;
+  viewport: Viewport;
+  tool: ToolKind;
+  snapSettings: SnapSettings;
+  connectMode: ConnectMode;
+  activeSnap: SnapTarget | null;
+  /** Point IDs accumulated while drawing a line or spline. */
+  draftPointIds: Id[];
+  pointerDoc: Vec2 | null;
+  showGuides: boolean;
+  saveStatus: SaveStatus;
+}
+
+export type EditorAction =
+  | { type: 'LOAD_DOCUMENT'; document: PatternDocument }
+  | { type: 'NEW_BLANK_DOCUMENT' }
+  | { type: 'SELECT'; selection: Selection }
+  | { type: 'SET_ACTIVE_PIECE'; pieceId: Id | null }
+  | { type: 'SET_VIEWPORT'; viewport: Viewport }
+  | { type: 'SET_TOOL'; tool: ToolKind }
+  | { type: 'UPDATE_SNAP_SETTINGS'; patch: Partial<SnapSettings> }
+  | { type: 'SET_CONNECT_MODE'; mode: ConnectMode }
+  | { type: 'SET_ACTIVE_SNAP'; snap: SnapTarget | null }
+  | { type: 'PLACE_NUMERIC_POINT'; xMm: number; yMm: number }
+  | { type: 'DRAFT_ADD_POINT'; docPoint: Vec2; existingPointId?: Id }
+  | { type: 'FINISH_DRAFT_SEGMENT' }
+  | { type: 'CANCEL_DRAFT_SEGMENT' }
+  | { type: 'SET_POINTER'; point: Vec2 | null }
+  | { type: 'TOGGLE_GUIDES' }
+  | { type: 'UPDATE_DIMENSION'; id: Id; patch: Partial<Pick<Dimension, 'name' | 'value'>> }
+  | { type: 'ADD_DIMENSION'; name: string; value: number }
+  | { type: 'REMOVE_DIMENSION'; id: Id }
+  | { type: 'UPDATE_VARIABLE'; id: Id; patch: Partial<Pick<Variable, 'name' | 'expression'>> }
+  | { type: 'ADD_VARIABLE'; name: string; expression: string }
+  | { type: 'REMOVE_VARIABLE'; id: Id }
+  | { type: 'BEGIN_DRAG_PREVIEW' }
+  | { type: 'PREVIEW_DOCUMENT'; document: PatternDocument }
+  | { type: 'COMMIT_DRAG_DOCUMENT'; document: PatternDocument }
+  | { type: 'CANCEL_DRAG'; document: PatternDocument }
+  | { type: 'UPDATE_POINT_COORD'; pointId: Id; axis: 'x' | 'y'; coordinate: Coordinate }
+  | { type: 'RESET_POINT_OFFSET'; pointId: Id; axis: 'x' | 'y' }
+  | { type: 'TOGGLE_AXIS_LOCK'; pointId: Id; axis: 'x' | 'y'; locked: boolean }
+  | { type: 'NUDGE_SELECTED_POINT'; delta: Vec2 }
+  | { type: 'DELETE_POINT'; pointId: Id }
+  | { type: 'DELETE_SEGMENT'; segmentId: Id }
+  | { type: 'UNDO' }
+  | { type: 'REDO' }
+  | { type: 'ESCAPE' }
+  | { type: 'CLEAR_NOTICE' }
+  | { type: 'JUMP_TO_ERROR'; field: FieldRef };

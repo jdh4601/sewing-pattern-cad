@@ -1,0 +1,446 @@
+import type { PatternDocument, PatternPoint, Segment, Vec2 } from '../../model/document';
+import {
+  DOCUMENT_FORMAT,
+  DOCUMENT_VERSION,
+  SegmentKind,
+  SegmentRole,
+} from '../../model/document';
+import { createSquareDocument } from '../../model/samples';
+import {
+  beginHistoryTransaction,
+  commitHistoryTransaction,
+  createHistory,
+  deletePointDoc,
+  deleteSegmentDoc,
+  evaluatePatternDocument,
+  movePointDoc,
+  pushHistory,
+  redoHistory,
+  resetPointOffsetDoc,
+  setPointAxisLockDoc,
+  setPointCoordinateDoc,
+  undoHistory,
+} from '../coreAdapter';
+import { DEFAULT_VIEWPORT } from '../viewport';
+import type { EditorAction, EditorState } from './types';
+import { SaveStatus, ToolKind } from './types';
+
+export function createBlankDocument(): PatternDocument {
+  return {
+    format: DOCUMENT_FORMAT,
+    version: DOCUMENT_VERSION,
+    displayUnit: 'mm',
+    meta: { title: '새 빈 도면', practiceOnly: false, seamAllowanceIncluded: false },
+    dimensions: [],
+    variables: [],
+    points: [],
+    segments: [],
+    pieces: [{ id: 'piece-1', name: '조각 1', outline: [], placement: { x: 0, y: 0 } }],
+  };
+}
+
+export function createInitialState(initialDoc?: PatternDocument): EditorState {
+  const document = initialDoc ?? createSquareDocument();
+  const evaluated = evaluatePatternDocument(document);
+  return {
+    document,
+    evaluated,
+    lastValidEvaluated: evaluated,
+    dragGhostEvaluated: null,
+    history: createHistory(),
+    notice: null,
+    focusedVariableId: null,
+    selection: { kind: 'none' },
+    activePieceId: document.pieces[0]?.id ?? null,
+    viewport: DEFAULT_VIEWPORT,
+    tool: ToolKind.Select,
+    snapSettings: { endpoint: true, midpoint: true, grid: true, gridStepMm: 10 },
+    connectMode: 'connect',
+    activeSnap: null,
+    draftPointIds: [],
+    pointerDoc: null,
+    showGuides: true,
+    saveStatus: SaveStatus.Saved,
+  };
+}
+
+function withUpdatedDocument(
+  state: EditorState,
+  document: PatternDocument,
+  recordHistory = true,
+): EditorState {
+  const evaluated = evaluatePatternDocument(document);
+  return {
+    ...state,
+    document,
+    evaluated,
+    lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
+    history: recordHistory ? pushHistory(state.history, state.document) : state.history,
+    notice: null,
+    saveStatus: SaveStatus.Unsaved,
+  };
+}
+
+let idCounter = 1;
+function nextUiId(prefix: string): string {
+  idCounter += 1;
+  return `${prefix}-${Date.now().toString(36)}-${idCounter}`;
+}
+
+function addPointToActivePiece(
+  state: EditorState,
+  docPoint: Vec2,
+  existingPointId?: string,
+): { nextDoc: PatternDocument; pointId: string; pieceId: string } {
+  const piece =
+    state.document.pieces.find((p) => p.id === state.activePieceId) ?? state.document.pieces[0];
+  const pieceId = piece?.id ?? 'piece-1';
+  const placement = piece?.placement ?? { x: 0, y: 0 };
+
+  if (existingPointId && state.connectMode === 'connect') {
+    const found = state.document.points.find((p) => p.id === existingPointId);
+    if (found) {
+      return { nextDoc: state.document, pointId: found.id, pieceId: found.pieceId };
+    }
+  }
+
+  const pointId = nextUiId('pt');
+  const newPoint: PatternPoint = {
+    id: pointId,
+    pieceId,
+    label: `점 ${state.document.points.length + 1}`,
+    x: { kind: 'free', value: Math.round((docPoint.x - placement.x) * 1000) / 1000 },
+    y: { kind: 'free', value: Math.round((docPoint.y - placement.y) * 1000) / 1000 },
+  };
+  const pieces =
+    state.document.pieces.length > 0
+      ? state.document.pieces
+      : [{ id: pieceId, name: '조각 1', outline: [], placement: { x: 0, y: 0 } }];
+
+  return {
+    nextDoc: { ...state.document, pieces, points: [...state.document.points, newPoint] },
+    pointId,
+    pieceId,
+  };
+}
+
+export function editorReducer(state: EditorState, action: EditorAction): EditorState {
+  switch (action.type) {
+    case 'LOAD_DOCUMENT': {
+      const evaluated = evaluatePatternDocument(action.document);
+      return {
+        ...state,
+        document: action.document,
+        evaluated,
+        lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
+        history: createHistory(),
+        notice: null,
+        selection: { kind: 'none' },
+        activePieceId: action.document.pieces[0]?.id ?? null,
+        draftPointIds: [],
+        saveStatus: SaveStatus.Saved,
+      };
+    }
+    case 'NEW_BLANK_DOCUMENT': {
+      const blank = createBlankDocument();
+      const evaluated = evaluatePatternDocument(blank);
+      return {
+        ...state,
+        document: blank,
+        evaluated,
+        lastValidEvaluated: evaluated,
+        history: createHistory(),
+        notice: null,
+        selection: { kind: 'none' },
+        activePieceId: blank.pieces[0]?.id ?? null,
+        draftPointIds: [],
+        saveStatus: SaveStatus.Saved,
+      };
+    }
+    case 'SELECT':
+      return { ...state, selection: action.selection };
+    case 'SET_ACTIVE_PIECE':
+      return { ...state, activePieceId: action.pieceId };
+    case 'SET_VIEWPORT':
+      return { ...state, viewport: action.viewport };
+    case 'SET_TOOL':
+      return { ...state, tool: action.tool, draftPointIds: [], activeSnap: null };
+    case 'UPDATE_SNAP_SETTINGS':
+      return { ...state, snapSettings: { ...state.snapSettings, ...action.patch } };
+    case 'SET_CONNECT_MODE':
+      return { ...state, connectMode: action.mode };
+    case 'SET_ACTIVE_SNAP':
+      return { ...state, activeSnap: action.snap };
+    case 'PLACE_NUMERIC_POINT': {
+      const { nextDoc, pointId } = addPointToActivePiece(state, {
+        x: action.xMm,
+        y: action.yMm,
+      });
+      if (state.tool === ToolKind.Line || state.tool === ToolKind.Spline) {
+        const nextDraft = [...state.draftPointIds, pointId];
+        if (state.tool === ToolKind.Line && nextDraft.length >= 2) {
+          const pieceId = nextDoc.points.find((p) => p.id === pointId)?.pieceId ?? 'piece-1';
+          const seg: Segment = {
+            id: nextUiId('seg'),
+            pieceId,
+            kind: SegmentKind.Line,
+            role: SegmentRole.Outline,
+            pointIds: [nextDraft[0]!, nextDraft[1]!],
+          };
+          return {
+            ...withUpdatedDocument(state, { ...nextDoc, segments: [...nextDoc.segments, seg] }),
+            draftPointIds: [],
+            selection: { kind: 'segment', id: seg.id },
+          };
+        }
+        return {
+          ...withUpdatedDocument(state, nextDoc),
+          draftPointIds: nextDraft,
+          selection: { kind: 'point', id: pointId },
+        };
+      }
+      return {
+        ...withUpdatedDocument(state, nextDoc),
+        selection: { kind: 'point', id: pointId },
+      };
+    }
+    case 'DRAFT_ADD_POINT': {
+      const { nextDoc, pointId, pieceId } = addPointToActivePiece(
+        state,
+        action.docPoint,
+        action.existingPointId,
+      );
+      if (state.tool === ToolKind.Point) {
+        return {
+          ...withUpdatedDocument(state, nextDoc),
+          selection: { kind: 'point', id: pointId },
+        };
+      }
+      const nextDraft = [...state.draftPointIds, pointId];
+      if (state.tool === ToolKind.Line && nextDraft.length >= 2) {
+        const seg: Segment = {
+          id: nextUiId('seg'),
+          pieceId,
+          kind: SegmentKind.Line,
+          role: SegmentRole.Outline,
+          pointIds: [nextDraft[0]!, nextDraft[1]!],
+        };
+        return {
+          ...withUpdatedDocument(state, { ...nextDoc, segments: [...nextDoc.segments, seg] }),
+          draftPointIds: [],
+          selection: { kind: 'segment', id: seg.id },
+        };
+      }
+      return {
+        ...withUpdatedDocument(state, nextDoc),
+        draftPointIds: nextDraft,
+        selection: { kind: 'point', id: pointId },
+      };
+    }
+    case 'FINISH_DRAFT_SEGMENT': {
+      if (state.draftPointIds.length < 2) {
+        return { ...state, draftPointIds: [] };
+      }
+      const firstPt = state.document.points.find((p) => p.id === state.draftPointIds[0]);
+      const pieceId = firstPt?.pieceId ?? state.activePieceId ?? 'piece-1';
+      const seg: Segment = {
+        id: nextUiId('seg'),
+        pieceId,
+        kind: state.tool === ToolKind.Spline ? SegmentKind.Spline : SegmentKind.Line,
+        role: SegmentRole.Outline,
+        pointIds: [...state.draftPointIds],
+      };
+      return {
+        ...withUpdatedDocument(state, {
+          ...state.document,
+          segments: [...state.document.segments, seg],
+        }),
+        draftPointIds: [],
+        selection: { kind: 'segment', id: seg.id },
+      };
+    }
+    case 'CANCEL_DRAFT_SEGMENT':
+      return { ...state, draftPointIds: [] };
+    case 'SET_POINTER':
+      return { ...state, pointerDoc: action.point };
+    case 'TOGGLE_GUIDES':
+      return { ...state, showGuides: !state.showGuides };
+    case 'UPDATE_DIMENSION':
+      return withUpdatedDocument(state, {
+        ...state.document,
+        dimensions: state.document.dimensions.map((d) =>
+          d.id === action.id ? { ...d, ...action.patch } : d,
+        ),
+      });
+    case 'ADD_DIMENSION':
+      return withUpdatedDocument(state, {
+        ...state.document,
+        dimensions: [
+          ...state.document.dimensions,
+          { id: nextUiId('dim'), name: action.name, value: action.value },
+        ],
+      });
+    case 'REMOVE_DIMENSION':
+      return withUpdatedDocument(state, {
+        ...state.document,
+        dimensions: state.document.dimensions.filter((d) => d.id !== action.id),
+      });
+    case 'UPDATE_VARIABLE':
+      return withUpdatedDocument(state, {
+        ...state.document,
+        variables: state.document.variables.map((v) =>
+          v.id === action.id ? { ...v, ...action.patch } : v,
+        ),
+      });
+    case 'ADD_VARIABLE':
+      return withUpdatedDocument(state, {
+        ...state.document,
+        variables: [
+          ...state.document.variables,
+          { id: nextUiId('var'), name: action.name, expression: action.expression },
+        ],
+      });
+    case 'REMOVE_VARIABLE':
+      return withUpdatedDocument(state, {
+        ...state.document,
+        variables: state.document.variables.filter((v) => v.id !== action.id),
+      });
+    case 'BEGIN_DRAG_PREVIEW':
+      return {
+        ...state,
+        dragGhostEvaluated: state.evaluated,
+        history: beginHistoryTransaction(state.history, state.document),
+      };
+    case 'PREVIEW_DOCUMENT': {
+      const evaluated = evaluatePatternDocument(action.document);
+      return {
+        ...state,
+        document: action.document,
+        evaluated,
+        lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
+      };
+    }
+    case 'COMMIT_DRAG_DOCUMENT': {
+      const nextHistory = commitHistoryTransaction(state.history, action.document);
+      const updated = withUpdatedDocument(state, action.document, false);
+      return {
+        ...updated,
+        history: nextHistory,
+        dragGhostEvaluated: null,
+      };
+    }
+    case 'CANCEL_DRAG': {
+      const restored = state.history.transactionStart ?? action.document;
+      const evaluated = evaluatePatternDocument(restored);
+      return {
+        ...state,
+        document: restored,
+        evaluated,
+        history: { ...state.history, transactionStart: null },
+        dragGhostEvaluated: null,
+      };
+    }
+    case 'UPDATE_POINT_COORD':
+      return withUpdatedDocument(
+        state,
+        setPointCoordinateDoc(state.document, action.pointId, action.axis, action.coordinate),
+      );
+    case 'RESET_POINT_OFFSET':
+      return withUpdatedDocument(
+        state,
+        resetPointOffsetDoc(state.document, action.pointId, action.axis),
+      );
+    case 'TOGGLE_AXIS_LOCK':
+      return withUpdatedDocument(
+        state,
+        setPointAxisLockDoc(state.document, action.pointId, action.axis, action.locked),
+      );
+    case 'NUDGE_SELECTED_POINT': {
+      if (state.selection.kind !== 'point') return state;
+      return withUpdatedDocument(
+        state,
+        movePointDoc(state.document, state.selection.id, action.delta),
+      );
+    }
+    case 'DELETE_POINT': {
+      const result = deletePointDoc(state.document, action.pointId);
+      if (!result.ok) {
+        return {
+          ...state,
+          notice: { kind: 'error', message: result.error.message },
+        };
+      }
+      return {
+        ...withUpdatedDocument(state, result.value),
+        selection: { kind: 'none' },
+      };
+    }
+    case 'DELETE_SEGMENT':
+      return {
+        ...withUpdatedDocument(state, deleteSegmentDoc(state.document, action.segmentId)),
+        selection: { kind: 'none' },
+      };
+    case 'UNDO': {
+      const undone = undoHistory(state.history, state.document);
+      if (!undone) return state;
+      const evaluated = evaluatePatternDocument(undone.document);
+      return {
+        ...state,
+        document: undone.document,
+        evaluated,
+        lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
+        history: undone.history,
+        dragGhostEvaluated: null,
+        notice: null,
+        saveStatus: SaveStatus.Unsaved,
+      };
+    }
+    case 'REDO': {
+      const redone = redoHistory(state.history, state.document);
+      if (!redone) return state;
+      const evaluated = evaluatePatternDocument(redone.document);
+      return {
+        ...state,
+        document: redone.document,
+        evaluated,
+        lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
+        history: redone.history,
+        dragGhostEvaluated: null,
+        notice: null,
+        saveStatus: SaveStatus.Unsaved,
+      };
+    }
+    case 'ESCAPE': {
+      if (state.history.transactionStart) {
+        const restored = state.history.transactionStart;
+        const evaluated = evaluatePatternDocument(restored);
+        return {
+          ...state,
+          document: restored,
+          evaluated,
+          history: { ...state.history, transactionStart: null },
+          dragGhostEvaluated: null,
+        };
+      }
+      if (state.draftPointIds.length > 0) {
+        return { ...state, draftPointIds: [], activeSnap: null };
+      }
+      return { ...state, tool: ToolKind.Select, selection: { kind: 'none' }, notice: null };
+    }
+    case 'CLEAR_NOTICE':
+      return { ...state, notice: null };
+    case 'JUMP_TO_ERROR': {
+      const { field } = action;
+      if (field.kind === 'variable') {
+        return { ...state, focusedVariableId: field.id };
+      }
+      if (field.kind === 'point') {
+        return { ...state, selection: { kind: 'point', id: field.id }, focusedVariableId: null };
+      }
+      if (field.kind === 'segment') {
+        return { ...state, selection: { kind: 'segment', id: field.id }, focusedVariableId: null };
+      }
+      return { ...state, selection: { kind: 'piece', id: field.id }, activePieceId: field.id, focusedVariableId: null };
+    }
+  }
+}
