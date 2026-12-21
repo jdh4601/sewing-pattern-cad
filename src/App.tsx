@@ -2,6 +2,7 @@ import { useEffect, useMemo, useReducer, useState } from 'react';
 
 import type { AssistClient } from './ai/assistClient';
 import { AssistBubble } from './components/AssistBubble';
+import { AssistSettings } from './components/AssistSettings';
 import { Board } from './components/Board';
 import { Download } from './components/Download';
 import { Export } from './components/Export';
@@ -9,6 +10,7 @@ import { Fields } from './components/Fields';
 import { FileMenu } from './components/FileMenu';
 import { Inspector } from './components/Inspector';
 import { Measure } from './components/Measure';
+import { Notes } from './components/Notes';
 import { Pieces } from './components/Pieces';
 import { PrintHelp } from './components/PrintHelp';
 import { RecoveryDialog } from './components/RecoveryDialog';
@@ -19,9 +21,13 @@ import type { AssistElement, RecoverySnapshot } from './ui/coreAdapter';
 import {
   compareSegmentsDoc,
   createBrowserRecoveryStorage,
+  createLazyClaudeAssistClient,
   formatDisplayLength,
+  selectInLassoDoc,
 } from './ui/coreAdapter';
 import { useAssistClient } from './ui/assistContext';
+import type { AssistSettingsState } from './ui/assistSettings';
+import { loadAssistSettings, saveAssistSettings } from './ui/assistSettings';
 import { createSkirtPracticeDocument } from './ui/fixtures/skirtFixture';
 import { lassoBubbleAnchor } from './ui/lasso';
 import { fromDomKeyboardEvent } from './ui/shortcuts';
@@ -54,12 +60,22 @@ export function App({ assistClient: propAssistClient }: AppProps = {}) {
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [showPrintHelp, setShowPrintHelp] = useState(false);
   const [showWelcome, setShowWelcome] = useState(() => shouldShowWelcomeOnStart());
+  const [showAssistSettings, setShowAssistSettings] = useState(false);
+  const [assistSettings, setAssistSettings] = useState<AssistSettingsState>(() =>
+    loadAssistSettings(),
+  );
   const [pickedCandidate, setPickedCandidate] = useState<{
     element: AssistElement;
     nonce: number;
   } | null>(null);
 
   const injectedClient = propAssistClient ?? contextAssistClient;
+  const effectiveAssistEnabled = injectedClient !== null || assistSettings.enabled;
+  const activeAssistClient = useMemo<AssistClient | null>(() => {
+    if (injectedClient) return injectedClient;
+    if (!assistSettings.enabled || !assistSettings.apiKey.trim()) return null;
+    return createLazyClaudeAssistClient(assistSettings.apiKey.trim());
+  }, [assistSettings.apiKey, assistSettings.enabled, injectedClient]);
 
   useEffect(() => {
     let active = true;
@@ -228,6 +244,14 @@ export function App({ assistClient: propAssistClient }: AppProps = {}) {
             <button
               type="button"
               className="btn"
+              aria-label="자연어 수정 설정 열기"
+              onClick={() => setShowAssistSettings(true)}
+            >
+              자연어 수정 설정
+            </button>
+            <button
+              type="button"
+              className="btn"
               aria-label="시작 안내 열기"
               onClick={() => setShowWelcome(true)}
             >
@@ -352,6 +376,15 @@ export function App({ assistClient: propAssistClient }: AppProps = {}) {
             onPickLassoCandidate={(element) =>
               setPickedCandidate((prev) => ({ element, nonce: (prev?.nonce ?? 0) + 1 }))
             }
+            onSelectAnnotation={(annotation) => {
+              const selection = selectInLassoDoc(state.document, state.evaluated, annotation.path);
+              dispatch({
+                type: 'SET_LASSO_SESSION',
+                path: annotation.path,
+                selection,
+                initialText: annotation.text,
+              });
+            }}
             onViewportChange={(viewport) => dispatch({ type: 'SET_VIEWPORT', viewport })}
             onBeginDrag={() => dispatch({ type: 'BEGIN_DRAG_PREVIEW' })}
             onPreviewDocument={(document) => dispatch({ type: 'PREVIEW_DOCUMENT', document })}
@@ -367,8 +400,8 @@ export function App({ assistClient: propAssistClient }: AppProps = {}) {
                   path={state.activeLasso.path}
                   selection={state.activeLasso.selection}
                   initialText={state.activeLasso.initialText}
-                  assistEnabled={injectedClient !== null}
-                  client={injectedClient}
+                  assistEnabled={effectiveAssistEnabled}
+                  client={activeAssistClient}
                   positionStyle={(() => {
                     const anchor = docToScreen(
                       lassoBubbleAnchor(state.activeLasso.path),
@@ -385,7 +418,7 @@ export function App({ assistClient: propAssistClient }: AppProps = {}) {
                     dispatch({ type: 'APPLY_ASSIST_DOCUMENT', document: nextDoc })
                   }
                   onSaveNote={(annotation) => dispatch({ type: 'ADD_ANNOTATION', annotation })}
-                  onOpenSettings={() => undefined}
+                  onOpenSettings={() => setShowAssistSettings(true)}
                   onClose={() => dispatch({ type: 'CLEAR_LASSO_SESSION' })}
                 />
               ) : null
@@ -419,6 +452,24 @@ export function App({ assistClient: propAssistClient }: AppProps = {}) {
             onSelectCompareSegments={(segmentIds) =>
               dispatch({ type: 'SET_COMPARE_SEGMENTS', segmentIds })
             }
+          />
+          <Notes
+            annotations={state.document.annotations ?? []}
+            onJumpToNote={(annotation) => dispatch({ type: 'JUMP_TO_ANNOTATION', annotation })}
+            onRerunNote={(annotation) => {
+              const selection = selectInLassoDoc(state.document, state.evaluated, annotation.path);
+              dispatch({ type: 'JUMP_TO_ANNOTATION', annotation });
+              dispatch({
+                type: 'SET_LASSO_SESSION',
+                path: annotation.path,
+                selection,
+                initialText: annotation.text,
+              });
+            }}
+            onToggleStatus={(annotationId) =>
+              dispatch({ type: 'TOGGLE_ANNOTATION_STATUS', annotationId })
+            }
+            onRemoveNote={(annotationId) => dispatch({ type: 'REMOVE_ANNOTATION', annotationId })}
           />
         </aside>
       </div>
@@ -462,6 +513,17 @@ export function App({ assistClient: propAssistClient }: AppProps = {}) {
       )}
 
       {showPrintHelp && <PrintHelp onClose={() => setShowPrintHelp(false)} />}
+
+      {showAssistSettings && (
+        <AssistSettings
+          settings={assistSettings}
+          onSave={(next) => {
+            saveAssistSettings(next);
+            setAssistSettings(next);
+          }}
+          onClose={() => setShowAssistSettings(false)}
+        />
+      )}
 
       {showWelcome && (
         <Welcome

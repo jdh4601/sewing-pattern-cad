@@ -1280,3 +1280,61 @@ body,
   white-space: pre-wrap;
   word-break: break-all;
 }
+
+.settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.notes-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.note-card {
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 7px 8px;
+  background: #fffef8;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.note-card.is-resolved {
+  background: #f8f7f3;
+  opacity: 0.78;
+}
+
+.note-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.note-meta {
+  font-size: 10px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.note-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
