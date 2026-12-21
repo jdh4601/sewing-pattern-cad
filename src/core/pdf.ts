@@ -1,6 +1,6 @@
 import fontkit from '@pdf-lib/fontkit';
 import {
-  PDFDocument, StandardFonts, appendBezierCurve, lineTo, moveTo, popGraphicsState, pushGraphicsState,
+  PDFDocument, StandardFonts, clip, endPath, rectangle, appendBezierCurve, lineTo, moveTo, popGraphicsState, pushGraphicsState,
   setDashPattern, setLineWidth, stroke, type PDFPage,
 } from 'pdf-lib';
 import type {
@@ -9,10 +9,10 @@ import type {
 import { evaluateDocument } from './evaluate';
 import { prepareExport, type ExportPiece } from './exportCheck';
 import { label, type Lettering } from './labels';
-import { checkLines } from './marks';
+import { alignmentMarks, checkLines } from './marks';
 import { segmentPoints, missing } from './segment';
 import { interpolateSpline } from './spline';
-import { MARGIN_X, MARGIN_Y, type Bounds } from './tiles';
+import { A4, tileA4, type Tile, MARGIN_X, MARGIN_Y, type Bounds } from './tiles';
 
 export interface PdfOptions {
   pieceIds: readonly Id[];
@@ -113,7 +113,35 @@ function singlePage(pdf: PDFDocument, drawing: Drawing, bounds: Bounds) {
   pageInfo(page, drawing, width, height);
 }
 
-export async function writeSinglePagePdf(
+
+function registration(page: PDFPage, tile: Tile) {
+  const arm = mmToPt(2.5);
+  for (const mark of alignmentMarks(tile)) {
+    const x = mmToPt(MARGIN_X + mark.x - tile.x);
+    const y = mmToPt(A4.height - MARGIN_Y - mark.y + tile.y);
+    page.pushOperators(setLineWidth(mmToPt(0.18)),
+      moveTo(x - arm, y), lineTo(x + arm, y), moveTo(x, y - arm), lineTo(x, y + arm), stroke());
+  }
+}
+
+function tiledPages(pdf: PDFDocument, drawing: Drawing, bounds: Bounds) {
+  const tiles = tileA4(bounds);
+  if (!tiles.length) throw Error('A4 분할 범위를 확인하세요.');
+  for (const tile of tiles) {
+    const page = pdf.addPage([mmToPt(A4.width), mmToPt(A4.height)]);
+    page.pushOperators(pushGraphicsState(),
+      rectangle(mmToPt(MARGIN_X), mmToPt(MARGIN_Y), mmToPt(tile.width), mmToPt(tile.height)), clip(), endPath());
+    drawPieces(page, drawing, tile);
+    page.pushOperators(popGraphicsState());
+    registration(page, tile);
+    pageInfo(page, drawing, A4.width, A4.height);
+    const number = [tile.page, '/', tiles.length, '   R', tile.row + 1, ' C', tile.column + 1].join('');
+    label(page, drawing.lettering, number, mmToPt(140), mmToPt(A4.height - 13), mmToPt(50));
+  }
+}
+
+async function writePdf(
+  render: typeof singlePage,
   doc: PatternDocument, evaluated: EvaluatedDocument, options: PdfOptions,
 ): Promise<Result<Uint8Array, GeometryError>> {
   const selection = prepareExport(doc, evaluated, options.pieceIds);
@@ -123,9 +151,17 @@ export async function writeSinglePagePdf(
     pdf.setTitle(doc.meta.title);
     const lettering = await fonts(pdf, options.fontBytes);
     const drawing = { doc, evaluated: evaluateDocument(doc), pieces: selection.value, lettering };
-    singlePage(pdf, drawing, printBounds(selection.value));
+    render(pdf, drawing, printBounds(selection.value));
     return { ok: true, value: await pdf.save() };
   } catch (error) {
     return missing('PDF 생성에 실패했습니다. ' + String(error));
   }
+}
+
+export function writeSinglePagePdf(doc: PatternDocument, evaluated: EvaluatedDocument, options: PdfOptions) {
+  return writePdf(singlePage, doc, evaluated, options);
+}
+
+export function writeTiledA4Pdf(doc: PatternDocument, evaluated: EvaluatedDocument, options: PdfOptions) {
+  return writePdf(tiledPages, doc, evaluated, options);
 }
