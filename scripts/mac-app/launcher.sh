@@ -14,25 +14,31 @@ LOGS="$HOME/Library/Logs/sewing-pattern-cad"
 mkdir -p "$STATE" "$LOGS"
 chmod 700 "$STATE"
 
-is_up() { curl -fsS -o /dev/null --max-time 1 "$1"; }
+# A port counts as ours only if the process listening on it is the one this
+# launcher started (PID files below). Otherwise fail closed: never hand the
+# bridge token to a page or server we did not start.
+listener_pid() { lsof -nP -iTCP:"$1" -sTCP:LISTEN -t 2>/dev/null | head -1; }
+owned() { [ -f "$STATE/$2.pid" ] && [ "$(listener_pid "$1")" = "$(cat "$STATE/$2.pid")" ]; }
+fail() { osascript -e "display alert \"sewing-pattern-cad\" message \"$1\"" >/dev/null 2>&1 || true; exit 1; }
 
 cd "$REPO"
 if [ ! -f dist/index.html ]; then
   npm run build >"$LOGS/build.log" 2>&1
 fi
 
-if ! is_up "http://localhost:$APP_PORT/"; then
-  nohup node node_modules/vite/bin/vite.js preview --port "$APP_PORT" --strictPort \
+if ! owned "$APP_PORT" editor; then
+  [ -n "$(listener_pid "$APP_PORT")" ] && fail "포트 $APP_PORT 를 다른 프로그램이 쓰고 있습니다."
+  nohup node node_modules/vite/bin/vite.js preview --port "$APP_PORT" --strictPort --bypass-lock \
     >"$LOGS/editor.log" 2>&1 &
+  echo $! >"$STATE/editor.pid"
 fi
 
 TOKEN=""
-if is_up "http://127.0.0.1:$BRIDGE_PORT/health" && [ -f "$STATE/bridge.token" ]; then
+if owned "$BRIDGE_PORT" bridge && [ -f "$STATE/bridge.token" ]; then
   TOKEN="$(cat "$STATE/bridge.token")"
 else
-  if [ -f "$STATE/bridge.pid" ]; then kill "$(cat "$STATE/bridge.pid")" 2>/dev/null || true; fi
-  : >"$LOGS/bridge.log"
-  chmod 600 "$LOGS/bridge.log"
+  [ -n "$(listener_pid "$BRIDGE_PORT")" ] && fail "포트 $BRIDGE_PORT 를 다른 프로그램이 쓰고 있습니다."
+  (umask 077; : >"$LOGS/bridge.log")
   ASSIST_BRIDGE_ORIGINS="http://localhost:$APP_PORT,http://127.0.0.1:$APP_PORT" \
     nohup node bridge/server.ts >"$LOGS/bridge.log" 2>&1 &
   echo $! >"$STATE/bridge.pid"
@@ -44,8 +50,13 @@ else
   (umask 077; printf '%s' "$TOKEN" >"$STATE/bridge.token")
 fi
 
-for _ in $(seq 1 50); do is_up "http://localhost:$APP_PORT/" && break; sleep 0.1; done
+for _ in $(seq 1 50); do owned "$APP_PORT" editor && break; sleep 0.1; done
+owned "$APP_PORT" editor || fail "편집기를 시작하지 못했습니다. 로그: $LOGS/editor.log"
+owned "$BRIDGE_PORT" bridge || TOKEN=""
 
+# The token travels in the URL hash (never sent to the server) and the editor
+# clears it on load. It is visible in this user's own process list for the
+# moment `open` runs; macOS hides other users' process arguments.
 URL="http://localhost:$APP_PORT/"
 if [ -n "$TOKEN" ]; then
   URL="${URL}#bridge-token=${TOKEN}&bridge-url=http%3A%2F%2F127.0.0.1%3A${BRIDGE_PORT}"
