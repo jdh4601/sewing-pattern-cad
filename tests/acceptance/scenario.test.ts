@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import skirt from '../../fixtures/skirt.pattern.json';
+import { duplicateDocument } from '../../src/core/duplicate';
+import { serializeDocument } from '../../src/core/format';
+import { createHistory, doCommand, undo } from '../../src/core/history';
+import { loadDocument, parseDocument } from '../../src/core/import';
+import { movePoint, resetOffset } from '../../src/core/point';
 import { evaluateDocument } from '../../src/core/evaluate';
 import type { PatternDocument, PatternPoint, Result } from '../../src/model/document';
-import { duplication, format, history, patternImport, point } from './coreContracts';
 
 function practiceSkirt(): PatternDocument {
-  // JSON imports widen literals. The document parser will validate them once available.
+  // JSON imports widen the document literal types.
   return structuredClone(skirt) as PatternDocument;
 }
 
@@ -81,31 +85,28 @@ describe('practice skirt', () => {
     }
   });
 
-  it.skipIf(!point || !duplication || !format || !patternImport || !history)(
+  it(
     'moves +5, duplicates, saves and reopens at 275/270, resets to 270 and undoes to 275',
     () => {
-      if (!point || !duplication || !format || !patternImport || !history) {
-        throw new Error('Missing editing or file operations');
-      }
-      const initial = opened(patternImport.loadDocument(skirt));
+      const initial = opened(loadDocument(skirt));
       expectHipWidths(initial, 260, 260);
-      const original = point.movePoint(initial, hipPoint(initial, '앞판 반쪽').id, { x: 5, y: 0 });
+      const original = movePoint(initial, hipPoint(initial, '앞판 반쪽').id, { x: 5, y: 0 });
       expectHipWidths(original, 265, 260);
 
       let nextId = 0;
-      const copy = duplication.duplicateDocument(original, () => `copy-${++nextId}`);
+      const copy = duplicateDocument(original, () => `copy-${++nextId}`);
       const resized = withHipCircumference(copy, 1000);
       expectHipWidths(resized, 275, 270);
-      const reopened = opened(format.parseDocument(format.serializeDocument(resized)));
+      const reopened = opened(parseDocument(serializeDocument(resized)));
       expect(reopened).toEqual(resized);
       expectHipWidths(reopened, 275, 270);
       const front = hipPoint(reopened, '앞판 반쪽');
       expect(front.id).not.toBe(hipPoint(original, '앞판 반쪽').id);
 
-      const reset = history.doCommand(history.createHistory(reopened), point.resetOffset(reopened, front.id, 'x'));
+      const reset = doCommand(createHistory(reopened), resetOffset(reopened, front.id, 'x'));
       expectHipWidths(reset.present, 270, 270);
-      expectHipWidths(history.undo(reset).present, 275, 270);
-      const reopenedOriginal = opened(format.parseDocument(format.serializeDocument(original)));
+      expectHipWidths(undo(reset).present, 275, 270);
+      const reopenedOriginal = opened(parseDocument(serializeDocument(original)));
       expectHipWidths(reopenedOriginal, 265, 260);
       expect(hipPoint(reopenedOriginal, '앞판 반쪽').x).toMatchObject({ expression: '엉덩이선폭', offset: 5 });
       expect(front.x).toMatchObject({ expression: '엉덩이선폭', offset: 5 });

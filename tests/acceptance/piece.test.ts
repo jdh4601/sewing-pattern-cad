@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { validatePiece } from '../../src/core/validate';
 import { evaluateDocument } from '../../src/core/evaluate';
 import type { PatternDocument, Vec2 } from '../../src/model/document';
 import { createSquareDocument } from '../../src/model/samples';
-import { pieces } from './coreContracts';
 
 function validateSquare(document: PatternDocument) {
-  if (!pieces) throw new Error('Missing piece validator');
-  return pieces.validatePiece(document, evaluateDocument(document), 'square');
+  return validatePiece(document, evaluateDocument(document), 'square');
 }
 
 function changeSquare(points: readonly Vec2[]): PatternDocument {
@@ -19,7 +18,7 @@ function changeSquare(points: readonly Vec2[]): PatternDocument {
   return document;
 }
 
-describe.skipIf(!pieces)('piece outline validation', () => {
+describe('piece outline validation', () => {
   it('accepts a closed outline that uses a reversed segment', () => {
     const document = createSquareDocument();
     const piece = document.pieces[0];
