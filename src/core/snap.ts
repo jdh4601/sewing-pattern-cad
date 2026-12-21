@@ -42,3 +42,40 @@ export function snapCandidates(
   }
   return candidates.sort((a, b) => a.distanceMm - b.distanceMm);
 }
+
+export interface SnapOptions {
+  radiusMm: number;
+  gridStepMm: number;
+  enableEndpoint: boolean;
+  enableMidpoint: boolean;
+  enableGrid: boolean;
+  excludePointId?: Id;
+  pieceId?: Id;
+}
+
+export interface SnapTarget {
+  kind: SnapCandidate['kind'];
+  point: Vec2;
+  distanceMm: number;
+  targetPointId?: Id;
+  targetSegmentId?: Id;
+  label: string;
+}
+
+/** Prefer connectable points, then midpoints, then grid alignment. */
+export function findSnapTarget(
+  doc: PatternDocument, evaluated: EvaluatedDocument, cursorDoc: Vec2, options: SnapOptions,
+): SnapTarget | null {
+  const { radiusMm, gridStepMm, excludePointId, pieceId } = options;
+  const targets = snapCandidates(doc, evaluated, cursorDoc, radiusMm, gridStepMm, excludePointId)
+    .filter(c => pieceId === undefined || c.kind === 'grid' || c.pieceId === pieceId);
+  const end = options.enableEndpoint && targets.find(c => c.kind === 'endpoint');
+  if (end) {
+    const name = doc.points.find(p => p.id === end.pointId)?.label ?? end.pointId;
+    return { ...end, targetPointId: end.pointId, label: '끝점 (' + name + ')' };
+  }
+  const mid = options.enableMidpoint && targets.find(c => c.kind === 'midpoint');
+  if (mid) return { ...mid, targetSegmentId: mid.segmentId, label: '중점 (' + mid.segmentId + ')' };
+  const grid = options.enableGrid && targets.find(c => c.kind === 'grid');
+  return grid ? { ...grid, label: '격자' } : null;
+}

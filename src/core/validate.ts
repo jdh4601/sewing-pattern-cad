@@ -1,4 +1,4 @@
-import type { EvaluatedDocument, GeometryError, Id, PatternDocument, Result, Vec2 } from '../model/document';
+import type { DocumentError, EvaluatedDocument, GeometryError, Id, PatternDocument, Result, Vec2 } from '../model/document';
 import { buildPieceLoop } from './piece';
 
 const cross = (a: Vec2, b: Vec2) => a.x * b.y - a.y * b.x;
@@ -52,4 +52,13 @@ export function validatePiece(
   if (!loop.ok) return loop;
   const at = selfIntersection(loop.value);
   return at ? { ok: false, error: { code: 'self-intersection', at, message: '외곽선이 겹치거나 교차합니다.' } } : loop;
+}
+
+export function validateDocumentPieces(doc: PatternDocument, evaluated: EvaluatedDocument): DocumentError[] {
+  const errors: DocumentError[] = [];
+  for (const { id } of doc.pieces) {
+    const result = validatePiece(doc, evaluated, id);
+    if (!result.ok) errors.push({ field: { kind: 'piece', id }, error: result.error });
+  }
+  return errors;
 }

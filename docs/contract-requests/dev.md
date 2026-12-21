@@ -14,3 +14,7 @@ Please share these exports with UI and QA when integrating agent/dev. No model c
 - Please add a redistributable Hangul TTF/OTF and license to the app assets and pass its bytes into PDF options as fontBytes. pdf-lib and fontkit are installed, but there is no bundled Korean font. Do not distribute a system font. I am implementing a local vector fallback for modern Hangul.
 - Please consider widening the export error type for formula, font and PDF failures. The current writeDxf signature only allows GeometryError. checkExportReadiness(doc, evaluated, pieceIds) preserves detailed field errors while the writer reports an unresolved dependency as missing-reference with the specific message.
 - pdf.ts exposes writeSinglePagePdf(doc, evaluated, {pieceIds, fontBytes?}) returning Promise<Result<Uint8Array, GeometryError>>. The same options apply to writeTiledA4Pdf. Use prepareExport from exportCheck.ts, then printBounds(result.value) and tileA4(bounds) for printable windows in document mm. Paper margins are 18 mm on the left and right and 20 mm on the top and bottom.
+
+## UI adapter follow-up
+
+The UI-requested setAxisLock, setPointCoordinate, findSnapTarget and validateDocumentPieces exports are available. deletePoint returns CommandError so the UI can distinguish referenced-point from missing-reference and show the blocking segmentId. Please use that type in the UI adapter.

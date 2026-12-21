@@ -30,3 +30,18 @@ export function resetOffset(doc: PatternDocument, pointId: Id, axis: 'x' | 'y'):
     return { ...point, [axis]: { ...coordinate, offset: 0 } };
   });
 }
+
+export function setAxisLock(doc: PatternDocument, pointId: Id, axis: 'x' | 'y', locked: boolean): PatternDocument {
+  return updatePoint(doc, pointId, point => {
+    const coordinate = point[axis];
+    if (coordinate.kind === 'free' || coordinate.locked === locked) return point;
+    return { ...point, [axis]: { ...coordinate, locked } };
+  });
+}
+
+/** Explicit coordinate replacement, separate from dragging or clearing a correction. */
+export function setPointCoordinate(
+  doc: PatternDocument, pointId: Id, axis: 'x' | 'y', coordinate: Coordinate,
+): PatternDocument {
+  return updatePoint(doc, pointId, point => ({ ...point, [axis]: coordinate }));
+}
