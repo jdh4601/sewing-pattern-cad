@@ -1,5 +1,6 @@
 import type { PatternDocument, PatternPoint, Segment, Vec2 } from '../../model/document';
 import {
+  AnnotationStatus,
   DOCUMENT_FORMAT,
   DOCUMENT_VERSION,
   SegmentKind,
@@ -25,6 +26,7 @@ import {
   validateDocumentPiecesDoc,
 } from '../coreAdapter';
 import { computeDocumentBounds, DEFAULT_VIEWPORT, fitBoundsInViewport } from '../viewport';
+import { computeLassoBounds } from '../lasso';
 import type { EditorAction, EditorState } from './types';
 import { SaveStatus, ToolKind } from './types';
 
@@ -51,6 +53,7 @@ export function createInitialState(initialDoc?: PatternDocument): EditorState {
     evaluated,
     lastValidEvaluated: evaluated,
     dragGhostEvaluated: null,
+    savedDocument: document,
     history: createHistory(document),
     notice: null,
     pieceErrors,
@@ -66,10 +69,20 @@ export function createInitialState(initialDoc?: PatternDocument): EditorState {
     connectMode: 'connect',
     activeSnap: null,
     draftPointIds: [],
+    activeLasso: null,
+    assistPreview: null,
+    assistPreviewEvaluated: null,
     pointerDoc: null,
     showGuides: true,
     saveStatus: SaveStatus.Saved,
   };
+}
+
+function saveStatusFor(
+  document: PatternDocument,
+  savedDocument: PatternDocument | null,
+): SaveStatus {
+  return document === savedDocument ? SaveStatus.Saved : SaveStatus.Unsaved;
 }
 
 function withUpdatedDocument(
@@ -78,6 +91,7 @@ function withUpdatedDocument(
   recordHistory = true,
   modifiedPieceId: string | null = state.lastModifiedPieceId,
 ): EditorState {
+  if (document === state.document) return state;
   const evaluated = evaluatePatternDocument(document);
   const pieceErrors = validateDocumentPiecesDoc(document, evaluated);
   const nextHistory = recordHistory ? doCommand(state.history, document) : state.history;
@@ -90,7 +104,7 @@ function withUpdatedDocument(
     lastModifiedPieceId: modifiedPieceId,
     history: nextHistory,
     notice: null,
-    saveStatus: SaveStatus.Unsaved,
+    saveStatus: saveStatusFor(document, state.savedDocument),
   };
 }
 
@@ -150,6 +164,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
         lastModifiedPieceId: null,
         compareSegments: [null, null],
+        savedDocument: action.document,
         history: createHistory(action.document),
         notice: null,
         selection: { kind: 'none' },
@@ -157,6 +172,9 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         viewport: fitBoundsInViewport(bounds, 760, 520),
         fitRequestId: state.fitRequestId + 1,
         draftPointIds: [],
+        activeLasso: null,
+        assistPreview: null,
+        assistPreviewEvaluated: null,
         saveStatus: SaveStatus.Saved,
       };
     }
@@ -171,6 +189,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         lastValidEvaluated: evaluated,
         lastModifiedPieceId: null,
         compareSegments: [null, null],
+        savedDocument: blank,
         history: createHistory(blank),
         notice: null,
         selection: { kind: 'none' },
@@ -178,6 +197,9 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         viewport: DEFAULT_VIEWPORT,
         fitRequestId: state.fitRequestId + 1,
         draftPointIds: [],
+        activeLasso: null,
+        assistPreview: null,
+        assistPreviewEvaluated: null,
         saveStatus: SaveStatus.Saved,
       };
     }
@@ -347,6 +369,24 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       };
     }
     case 'COMMIT_DRAG_DOCUMENT': {
+      const startDoc = state.history.transaction ?? state.document;
+      if (action.document === startDoc) {
+        const nextHistory = cancelTransaction(state.history);
+        const restored = nextHistory.present;
+        const evaluated =
+          restored === state.document ? state.evaluated : evaluatePatternDocument(restored);
+        return {
+          ...state,
+          document: restored,
+          evaluated,
+          pieceErrors:
+            restored === state.document
+              ? state.pieceErrors
+              : validateDocumentPiecesDoc(restored, evaluated),
+          history: nextHistory,
+          dragGhostEvaluated: null,
+        };
+      }
       const withFinal = doCommand(state.history, action.document);
       const nextHistory = commitTransaction(withFinal);
       const selectedPointId = state.selection.kind === 'point' ? state.selection.id : null;
@@ -354,10 +394,18 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         ? state.document.points.find((p) => p.id === selectedPointId)?.pieceId ??
           state.lastModifiedPieceId
         : state.lastModifiedPieceId;
-      const updated = withUpdatedDocument(state, action.document, false, modifiedPiece);
+      const evaluated = evaluatePatternDocument(action.document);
+      const pieceErrors = validateDocumentPiecesDoc(action.document, evaluated);
       return {
-        ...updated,
+        ...state,
+        document: action.document,
+        evaluated,
+        pieceErrors,
+        lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
+        lastModifiedPieceId: modifiedPiece,
         history: nextHistory,
+        notice: null,
+        saveStatus: saveStatusFor(action.document, state.savedDocument),
         dragGhostEvaluated: null,
       };
     }
@@ -439,16 +487,19 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       if (nextHistory === state.history) return state;
       const doc = nextHistory.present;
       const evaluated = evaluatePatternDocument(doc);
+      const nextSaveStatus = saveStatusFor(doc, state.savedDocument);
       return {
         ...state,
         document: doc,
         evaluated,
         pieceErrors: validateDocumentPiecesDoc(doc, evaluated),
         lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
+        lastModifiedPieceId:
+          nextSaveStatus === SaveStatus.Saved ? null : state.lastModifiedPieceId,
         history: nextHistory,
         dragGhostEvaluated: null,
         notice: null,
-        saveStatus: SaveStatus.Unsaved,
+        saveStatus: nextSaveStatus,
       };
     }
     case 'REDO': {
@@ -456,16 +507,19 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       if (nextHistory === state.history) return state;
       const doc = nextHistory.present;
       const evaluated = evaluatePatternDocument(doc);
+      const nextSaveStatus = saveStatusFor(doc, state.savedDocument);
       return {
         ...state,
         document: doc,
         evaluated,
         pieceErrors: validateDocumentPiecesDoc(doc, evaluated),
         lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
+        lastModifiedPieceId:
+          nextSaveStatus === SaveStatus.Saved ? null : state.lastModifiedPieceId,
         history: nextHistory,
         dragGhostEvaluated: null,
         notice: null,
-        saveStatus: SaveStatus.Unsaved,
+        saveStatus: nextSaveStatus,
       };
     }
     case 'ESCAPE': {
@@ -482,6 +536,14 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
           dragGhostEvaluated: null,
         };
       }
+      if (state.activeLasso) {
+        return {
+          ...state,
+          activeLasso: null,
+          assistPreview: null,
+          assistPreviewEvaluated: null,
+        };
+      }
       if (state.draftPointIds.length > 0) {
         return { ...state, draftPointIds: [], activeSnap: null };
       }
@@ -495,6 +557,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return {
         ...state,
         saveStatus: action.status,
+        savedDocument: action.status === SaveStatus.Saved ? state.document : state.savedDocument,
         notice: action.message
           ? {
               kind: action.status === SaveStatus.Error ? 'error' : 'info',
@@ -590,6 +653,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
         lastModifiedPieceId: null,
         compareSegments: [null, null],
+        savedDocument: null,
         history: createHistory(duplicated),
         selection: { kind: 'none' },
         activePieceId: duplicated.pieces[0]?.id ?? null,
@@ -607,6 +671,83 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         return { ...state, compareSegments: [action.segmentId, null] };
       }
       return { ...state, compareSegments: [first, action.segmentId] };
+    }
+    case 'SET_LASSO_SESSION':
+      return {
+        ...state,
+        activeLasso: {
+          path: action.path,
+          selection: action.selection,
+          initialText: action.initialText,
+        },
+        assistPreview: null,
+        assistPreviewEvaluated: null,
+      };
+    case 'CLEAR_LASSO_SESSION':
+      return {
+        ...state,
+        activeLasso: null,
+        assistPreview: null,
+        assistPreviewEvaluated: null,
+      };
+    case 'SET_ASSIST_PREVIEW':
+      return {
+        ...state,
+        assistPreview: action.preview,
+        assistPreviewEvaluated: action.preview
+          ? evaluatePatternDocument(action.preview.next)
+          : null,
+      };
+    case 'APPLY_ASSIST_DOCUMENT':
+      return {
+        ...withUpdatedDocument(state, action.document, true),
+        activeLasso: null,
+        assistPreview: null,
+        assistPreviewEvaluated: null,
+        notice: { kind: 'info', message: '영역 지정 수정 내용을 적용했습니다. (⌘Z로 실행 취소 가능)' },
+      };
+    case 'ADD_ANNOTATION': {
+      const annotations = [...(state.document.annotations ?? []), action.annotation];
+      return {
+        ...withUpdatedDocument(state, { ...state.document, annotations }, true),
+        activeLasso: null,
+        assistPreview: null,
+        assistPreviewEvaluated: null,
+        notice: { kind: 'info', message: '도면에 메모를 남겼습니다.' },
+      };
+    }
+    case 'TOGGLE_ANNOTATION_STATUS': {
+      const annotations = (state.document.annotations ?? []).map((note) =>
+        note.id === action.annotationId
+          ? {
+              ...note,
+              status:
+                note.status === AnnotationStatus.Open
+                  ? AnnotationStatus.Resolved
+                  : AnnotationStatus.Open,
+            }
+          : note,
+      );
+      return withUpdatedDocument(state, { ...state.document, annotations }, true);
+    }
+    case 'REMOVE_ANNOTATION': {
+      const annotations = (state.document.annotations ?? []).filter(
+        (note) => note.id !== action.annotationId,
+      );
+      return withUpdatedDocument(state, { ...state.document, annotations }, true);
+    }
+    case 'JUMP_TO_ANNOTATION': {
+      const bounds = computeLassoBounds(action.annotation.path);
+      const centerX = (bounds.minX + bounds.maxX) / 2;
+      const centerY = (bounds.minY + bounds.maxY) / 2;
+      return {
+        ...state,
+        viewport: {
+          ...state.viewport,
+          originX: centerX - 180 / state.viewport.pxPerMm,
+          originY: centerY - 140 / state.viewport.pxPerMm,
+        },
+      };
     }
   }
 }

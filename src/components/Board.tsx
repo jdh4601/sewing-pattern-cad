@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type {
+  Annotation,
   DocumentError,
   EvaluatedDocument,
   Id,
@@ -10,13 +11,14 @@ import type {
   Vec2,
 } from '../model/document';
 import { SegmentRole } from '../model/document';
-import type { SnapTarget } from '../ui/coreAdapter';
-import { findSnapTargetDoc } from '../ui/coreAdapter';
+import type { AssistElement, AssistPreview, LassoPath, LassoSelection, SnapTarget } from '../ui/coreAdapter';
+import { findSnapTargetDoc, selectInLassoDoc } from '../ui/coreAdapter';
 import type { PointDragSession } from '../ui/drag';
 import { applyPointDragDelta, beginPointDrag, finishPointDrag } from '../ui/drag';
 import type { MousePanSession } from '../ui/gestures';
 import { beginMousePan, updateMousePan, viewportFromWheelEvent } from '../ui/gestures';
-import type { ConnectMode, Selection, SnapSettings } from '../ui/state/types';
+import { appendLassoPoint, beginLasso } from '../ui/lasso';
+import type { ActiveLassoState, ConnectMode, Selection, SnapSettings } from '../ui/state/types';
 import { ToolKind } from '../ui/state/types';
 import type { Viewport } from '../ui/viewport';
 import {
@@ -28,6 +30,7 @@ import {
   zoomViewportCentered,
 } from '../ui/viewport';
 import { Curve } from './Curve';
+import { LassoOverlay } from './LassoOverlay';
 import { LeftRuler, RULER_SIZE_PX, TopRuler } from './Rulers';
 
 interface BoardProps {
@@ -46,6 +49,9 @@ interface BoardProps {
   connectMode?: ConnectMode;
   activeSnap?: SnapTarget | null;
   draftPointIds?: readonly Id[];
+  activeLasso?: ActiveLassoState | null;
+  assistPreview?: AssistPreview | null;
+  assistPreviewEvaluated?: EvaluatedDocument | null;
   showGuides: boolean;
   pointerDoc: Vec2 | null;
   onSelect: (selection: Selection) => void;
@@ -53,10 +59,14 @@ interface BoardProps {
   onPointerMoveDoc: (point: Vec2 | null) => void;
   onActiveSnapChange?: (snap: SnapTarget | null) => void;
   onDraftAddPoint?: (docPoint: Vec2, existingPointId?: Id) => void;
+  onCompleteLasso?: (path: LassoPath, selection: LassoSelection) => void;
+  onPickLassoCandidate?: (element: AssistElement) => void;
+  onSelectAnnotation?: (annotation: Annotation) => void;
   onViewportChange?: (viewport: Viewport) => void;
   onBeginDrag?: () => void;
   onPreviewDocument?: (document: PatternDocument) => void;
   onCommitDragDocument?: (document: PatternDocument) => void;
+  bubbleOverlay?: React.ReactNode;
 }
 
 function getPointStateKind(point: PatternPoint): 'free' | 'formula' | 'corrected' {
@@ -143,6 +153,9 @@ export function Board({
   connectMode = 'connect',
   activeSnap = null,
   draftPointIds = [],
+  activeLasso = null,
+  assistPreview = null,
+  assistPreviewEvaluated = null,
   showGuides,
   pointerDoc,
   onSelect,
@@ -150,15 +163,21 @@ export function Board({
   onPointerMoveDoc,
   onActiveSnapChange,
   onDraftAddPoint,
+  onCompleteLasso,
+  onPickLassoCandidate,
+  onSelectAnnotation,
   onViewportChange,
   onBeginDrag,
   onPreviewDocument,
   onCommitDragDocument,
+  bubbleOverlay = null,
 }: BoardProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<PointDragSession | null>(null);
   const panRef = useRef<MousePanSession | null>(null);
+  const lassoDraftRef = useRef<Vec2[] | null>(null);
+  const [drawingLassoPath, setDrawingLassoPath] = useState<Vec2[] | null>(null);
   const viewportRef = useRef<Viewport>(viewport);
   const lastFittedRef = useRef<{ requestId: number; width: number; height: number } | null>(null);
   const [size, setSize] = useState({ width: 760, height: 520 });
@@ -276,6 +295,14 @@ export function Board({
       panRef.current = beginMousePan(viewport, { x: event.clientX, y: event.clientY });
       return;
     }
+    if (event.button === 0 && tool === ToolKind.Lasso) {
+      const docPt = clientToDoc(event.clientX, event.clientY);
+      if (!docPt) return;
+      const started = beginLasso(docPt);
+      lassoDraftRef.current = started;
+      setDrawingLassoPath(started);
+      return;
+    }
     if (event.button === 0 && isDraftingTool && onDraftAddPoint) {
       const docPt = clientToDoc(event.clientX, event.clientY);
       if (!docPt) return;
@@ -301,6 +328,17 @@ export function Board({
     if (!docPt) return;
     onPointerMoveDoc(docPt);
 
+    if (lassoDraftRef.current) {
+      const nextPath = appendLassoPoint(
+        lassoDraftRef.current,
+        docPt,
+        Math.max(1, 3 / viewport.pxPerMm),
+      );
+      lassoDraftRef.current = nextPath;
+      setDrawingLassoPath(nextPath);
+      return;
+    }
+
     if (isDraftingTool) {
       onActiveSnapChange?.(computeSnap(docPt));
     } else if (activeSnap) {
@@ -317,6 +355,19 @@ export function Board({
   const handlePointerUp = (event: React.PointerEvent<SVGSVGElement>) => {
     if (panRef.current) {
       panRef.current = null;
+      return;
+    }
+    if (lassoDraftRef.current) {
+      const docPt = clientToDoc(event.clientX, event.clientY);
+      const finalPath = docPt
+        ? appendLassoPoint(lassoDraftRef.current, docPt, 0.5)
+        : lassoDraftRef.current;
+      lassoDraftRef.current = null;
+      setDrawingLassoPath(null);
+      if (finalPath.length >= 3 && onCompleteLasso) {
+        const lassoSelection = selectInLassoDoc(document, activeEval, finalPath);
+        onCompleteLasso(finalPath, lassoSelection);
+      }
       return;
     }
     if (!dragRef.current) return;
@@ -574,7 +625,21 @@ export function Board({
               </text>
             </g>
           )}
+          <LassoOverlay
+            document={document}
+            evaluated={activeEval}
+            activePath={drawingLassoPath ?? activeLasso?.path ?? null}
+            drawing={drawingLassoPath !== null}
+            selection={drawingLassoPath ? null : (activeLasso?.selection ?? null)}
+            previewDocument={assistPreview?.next ?? null}
+            previewEvaluated={assistPreviewEvaluated}
+            annotations={document.annotations ?? []}
+            radiusMm={pointRadiusMm}
+            onPickCandidate={onPickLassoCandidate}
+            onSelectAnnotation={onSelectAnnotation}
+          />
         </svg>
+        {bubbleOverlay}
         {onViewportChange && (
           <div className="zoom-controls" role="group" aria-label="화면 확대 및 이동 제어">
             <button

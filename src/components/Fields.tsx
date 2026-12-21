@@ -74,11 +74,11 @@ function DimensionRow({
   };
 
   return (
-    <li className="field-item">
-      <div className="field-row">
+    <li className="field-item field-item-card">
+      <div className="field-row field-row-name">
         <input
           type="text"
-          className="field-input field-name"
+          className="field-input field-name-full"
           aria-label={`치수 ${dimension.name} 이름`}
           value={nameDraft ?? dimension.name}
           onCompositionStart={() => { composingRef.current = true; }}
@@ -93,10 +93,21 @@ function DimensionRow({
             }
           }}
         />
+        <button
+          type="button"
+          className="btn-icon"
+          aria-label={`치수 ${dimension.name} 삭제`}
+          onClick={() => onRemove(dimension.id)}
+        >
+          ×
+        </button>
+      </div>
+      <div className="field-row field-row-value">
+        <span className="field-sublabel">값</span>
         <input
           type="text"
           inputMode="decimal"
-          className="field-input field-number"
+          className="field-input field-number-wide"
           aria-label={`치수 ${dimension.name} 값`}
           value={valueDraft ?? toDisplayValue(dimension.value, unit)}
           onCompositionStart={() => { composingRef.current = true; }}
@@ -116,14 +127,6 @@ function DimensionRow({
           }}
         />
         <span className="field-unit">{unit}</span>
-        <button
-          type="button"
-          className="btn-icon"
-          aria-label={`치수 ${dimension.name} 삭제`}
-          onClick={() => onRemove(dimension.id)}
-        >
-          ×
-        </button>
       </div>
       {valueError && (
         <p className="field-error" role="alert">
@@ -173,11 +176,11 @@ function VariableRow({
   };
 
   return (
-    <li className={`field-item${error ? ' has-error' : ''}${highlighted ? ' is-highlighted' : ''}`}>
-      <div className="field-row">
+    <li className={`field-item field-item-card${error ? ' has-error' : ''}${highlighted ? ' is-highlighted' : ''}`}>
+      <div className="field-row field-row-name">
         <input
           type="text"
-          className="field-input field-name"
+          className="field-input field-name-full"
           aria-label={`변수 ${variable.name} 이름`}
           value={nameDraft ?? variable.name}
           onCompositionStart={() => { composingRef.current = true; }}
@@ -192,9 +195,6 @@ function VariableRow({
             }
           }}
         />
-        <span className="field-result" aria-label={`변수 ${variable.name} 계산 결과`}>
-          {resolvedValue !== undefined ? `${toDisplayValue(resolvedValue, unit)} ${unit}` : '오류'}
-        </span>
         <button
           type="button"
           className="btn-icon"
@@ -203,6 +203,12 @@ function VariableRow({
         >
           ×
         </button>
+      </div>
+      <div className="field-row field-row-value">
+        <span className="field-sublabel">결과</span>
+        <span className="field-result" aria-label={`변수 ${variable.name} 계산 결과`}>
+          {resolvedValue !== undefined ? `${toDisplayValue(resolvedValue, unit)} ${unit}` : '오류'}
+        </span>
       </div>
       <input
         type="text"
@@ -292,11 +298,11 @@ export function Fields({
             ))}
           </ul>
         )}
-        <div className="field-add-row">
+        <div className="field-add-stack">
           <input
             type="text"
-            className="field-input field-name"
-            placeholder="치수명"
+            className="field-input field-name-full"
+            placeholder="새 치수명 (예: 허리둘레)"
             aria-label="새 치수 이름"
             value={newDimName}
             onCompositionStart={() => { composingRef.current = true; }}
@@ -308,25 +314,27 @@ export function Fields({
               }
             }}
           />
-          <input
-            type="text"
-            inputMode="decimal"
-            className="field-input field-number"
-            placeholder="값"
-            aria-label="새 치수 값"
-            value={newDimValue}
-            onCompositionStart={() => { composingRef.current = true; }}
-            onCompositionEnd={() => { composingRef.current = false; }}
-            onChange={(e) => setNewDimValue(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !isImeComposing(e, composingRef.current)) {
-                handleAddDimension();
-              }
-            }}
-          />
-          <button type="button" className="btn" aria-label="치수 추가" onClick={handleAddDimension}>
-            추가
-          </button>
+          <div className="field-add-row">
+            <input
+              type="text"
+              inputMode="decimal"
+              className="field-input field-number-wide"
+              placeholder={`값 (${document.displayUnit})`}
+              aria-label="새 치수 값"
+              value={newDimValue}
+              onCompositionStart={() => { composingRef.current = true; }}
+              onCompositionEnd={() => { composingRef.current = false; }}
+              onChange={(e) => setNewDimValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !isImeComposing(e, composingRef.current)) {
+                  handleAddDimension();
+                }
+              }}
+            />
+            <button type="button" className="btn" aria-label="치수 추가" onClick={handleAddDimension}>
+              추가
+            </button>
+          </div>
         </div>
       </section>
 

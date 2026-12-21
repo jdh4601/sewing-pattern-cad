@@ -1,5 +1,21 @@
+import type { AssistClient } from '../ai/assistClient';
+import { validateAssistCommand } from '../core/assist/commands';
+import { buildAssistContext } from '../core/assist/context';
+import { selectInLasso } from '../core/assist/lasso';
+import type { AssistPreview } from '../core/assist/preview';
+import { buildAssistPreview } from '../core/assist/preview';
+import type {
+  AssistChange,
+  AssistCommand,
+  AssistContext,
+  AssistElement,
+  AssistRejection,
+  LassoPath,
+  LassoSelection,
+} from '../core/assist/types';
 import type { CommandError } from '../core/commands';
 import { deletePoint } from '../core/commands';
+import { NotImplementedError } from '../core/notImplemented';
 import { compareSegments } from '../core/compare';
 import { duplicateDocument } from '../core/duplicate';
 import type { DxfOptions } from '../core/dxf';
@@ -55,13 +71,29 @@ import type {
   Vec2,
 } from '../model/document';
 import { SegmentKind } from '../model/document';
+import {
+  buildAssistContextWorkaround,
+  buildAssistPreviewWorkaround,
+  describeAssistRequestWorkaround,
+  selectInLassoWorkaround,
+  validateAssistCommandWorkaround,
+} from './workarounds/assistWorkaround';
 
 export type {
+  AssistChange,
+  AssistClient,
+  AssistCommand,
+  AssistContext,
+  AssistElement,
+  AssistPreview,
+  AssistRejection,
   CommandError,
   DxfOptions,
   ExportBlockReason,
   FileError,
   History as DocumentHistory,
+  LassoPath,
+  LassoSelection,
   RecoveryError,
   RecoveryStorage,
   SnapOptions,
@@ -375,4 +407,108 @@ export async function writePdfDoc(
 ) {
   const { runLazyPdfExport } = await import('./pdfExportLoader');
   return runLazyPdfExport(document, evaluated, options);
+}
+
+export function selectInLassoDoc(
+  document: PatternDocument,
+  evaluated: EvaluatedDocument,
+  path: LassoPath,
+): LassoSelection {
+  try {
+    return selectInLasso(document, evaluated, path);
+  } catch (error: unknown) {
+    if (error instanceof NotImplementedError) {
+      return selectInLassoWorkaround(document, evaluated, path);
+    }
+    throw error;
+  }
+}
+
+export function buildAssistContextDoc(
+  document: PatternDocument,
+  evaluated: EvaluatedDocument,
+  selection: LassoSelection,
+  request: string,
+  clarifications: AssistContext['clarifications'],
+): AssistContext {
+  try {
+    return buildAssistContext(document, evaluated, selection, request, clarifications);
+  } catch (error: unknown) {
+    if (error instanceof NotImplementedError) {
+      return buildAssistContextWorkaround(document, evaluated, selection, request, clarifications);
+    }
+    throw error;
+  }
+}
+
+export function validateAssistCommandDoc(
+  document: PatternDocument,
+  evaluated: EvaluatedDocument,
+  command: AssistCommand,
+  targetIds: readonly Id[],
+): Result<AssistCommand, AssistRejection> {
+  try {
+    return validateAssistCommand(document, evaluated, command, targetIds);
+  } catch (error: unknown) {
+    if (error instanceof NotImplementedError) {
+      return validateAssistCommandWorkaround(document, evaluated, command, targetIds);
+    }
+    throw error;
+  }
+}
+
+export function buildAssistPreviewDoc(
+  document: PatternDocument,
+  evaluated: EvaluatedDocument,
+  commands: readonly AssistCommand[],
+): Result<AssistPreview, AssistRejection> {
+  try {
+    return buildAssistPreview(document, evaluated, commands);
+  } catch (error: unknown) {
+    if (error instanceof NotImplementedError) {
+      return buildAssistPreviewWorkaround(document, evaluated, commands);
+    }
+    throw error;
+  }
+}
+
+export async function describeAssistRequestDoc(context: AssistContext): Promise<string> {
+  try {
+    const mod = await import('../ai/assistClient');
+    return mod.describeAssistRequest(context);
+  } catch (error: unknown) {
+    if (error instanceof NotImplementedError) {
+      return describeAssistRequestWorkaround(context);
+    }
+    throw error;
+  }
+}
+
+export function createLazyClaudeAssistClient(apiKey: string): AssistClient {
+  return {
+    async ask(context, signal) {
+      try {
+        const mod = await import('../ai/assistClient');
+        const real = mod.createClaudeAssistClient({ apiKey });
+        return await real.ask(context, signal);
+      } catch (error: unknown) {
+        if (error instanceof NotImplementedError) {
+          return {
+            ok: false,
+            error: {
+              code: 'network',
+              message: '자연어 수정 클라이언트 모듈이 아직 준비되지 않았습니다.',
+            },
+          };
+        }
+        return {
+          ok: false,
+          error: {
+            code: 'network',
+            message: '모델 호출 중 오류가 발생했습니다. 네트워크와 API 키를 확인하세요.',
+          },
+        };
+      }
+    },
+  };
 }

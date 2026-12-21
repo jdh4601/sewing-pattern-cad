@@ -139,4 +139,27 @@ describe('Task 02: Fields (dimensions, variables, inline errors, IME)', () => {
     fireEvent.keyDown(exprInput, { key: 'Enter', isComposing: false });
     expect(onUpdateVariable).toHaveBeenCalledWith('v-width', { expression: '엉덩이둘레 / 2' });
   });
+
+  it('places_dimensionNameInput_onDedicatedFullWidthRow_separateFromValueInput', () => {
+    const doc = makeFormulaDoc('(엉덩이둘레 + 전체여유량) / 4');
+    render(
+      <Fields
+        document={doc}
+        evaluated={evaluatePatternDocument(doc)}
+        onUpdateDimension={vi.fn()}
+        onAddDimension={vi.fn()}
+        onRemoveDimension={vi.fn()}
+        onUpdateVariable={vi.fn()}
+        onAddVariable={vi.fn()}
+        onRemoveVariable={vi.fn()}
+      />,
+    );
+
+    const nameInput = screen.getByLabelText('치수 엉덩이둘레 이름');
+    const valueInput = screen.getByLabelText('치수 엉덩이둘레 값');
+
+    // Name input must NOT share the same flex row as the numeric value input (prevents truncation at 1024-1440px)
+    expect(nameInput.parentElement).not.toBe(valueInput.parentElement);
+    expect(nameInput.className).toContain('field-name-full');
+  });
 });
