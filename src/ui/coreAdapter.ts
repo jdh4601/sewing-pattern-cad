@@ -1,3 +1,5 @@
+import type { DxfOptions } from '../core/dxf';
+import { writeDxf as coreWriteDxf } from '../core/dxf';
 import { evaluateDocument as coreEvaluateDocument } from '../core/evaluate';
 import { flattenCurves as coreFlattenCurves } from '../core/flatten';
 import { curveLength as coreCurveLength } from '../core/length';
@@ -18,6 +20,7 @@ import type {
   Vec2,
 } from '../model/document';
 import { SegmentKind } from '../model/document';
+import { writeDxfWorkaround } from './workarounds/dxfWorkaround';
 import { evaluateDocumentWorkaround } from './workarounds/evaluateWorkaround';
 import {
   movePointWorkaround,
@@ -130,6 +133,21 @@ export function measureSegmentDoc(
     lengthMm: curveLengthDoc(spline.value, 0.001),
     flattenedCount: Math.max(0, flat.length - 1),
   };
+}
+
+export function writeDxfDoc(
+  document: PatternDocument,
+  evaluated: EvaluatedDocument,
+  options: DxfOptions,
+): Result<string, GeometryError> {
+  try {
+    return coreWriteDxf(document, evaluated, options);
+  } catch (error: unknown) {
+    if (error instanceof NotImplementedError) {
+      return writeDxfWorkaround(document, evaluated, options);
+    }
+    throw error;
+  }
 }
 
 export function movePointDoc(

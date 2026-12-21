@@ -1,6 +1,7 @@
 import { useReducer } from 'react';
 
 import { Board } from './components/Board';
+import { Download } from './components/Download';
 import { Fields } from './components/Fields';
 import { Inspector } from './components/Inspector';
 import { createSquareDocument } from './model/samples';
@@ -42,6 +43,11 @@ export function App() {
           >
             연습 패턴 (치마)
           </button>
+          <Download
+            document={state.document}
+            evaluated={state.evaluated}
+            activePieceId={state.activePieceId}
+          />
           <span className="badge">단위: {state.document.displayUnit}</span>
         </div>
       </header>
