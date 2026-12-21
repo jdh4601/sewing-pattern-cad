@@ -192,10 +192,10 @@
 
 | 완료 | 작업과 합격 조건 | 담당 | 선행 | 예상 파일 |
 |---|---|---|---|---|
-| [ ] 32 | 로컬 브리지: `127.0.0.1` 전용, 시작할 때 일회용 토큰 출력, 토큰·Origin 검사, CORS는 편집기 주소만 허용, 본문 크기 제한, 요청마다 `claude -p`를 인자 배열로 실행(셸 미사용, 요청은 표준 입력), 시간 제한, 응답 JSON 재검증, 오류 코드 구분. 실행 파일 경로는 주입 가능. | Dev | 없음 | bridge/server.mjs, bridge/*.test.ts |
-| [ ] 33 | 브라우저 쪽 클라이언트 교체: `createBridgeAssistClient({ url, token })`, 오류 코드(no-bridge, auth, timeout, cli-error, invalid-reply), Anthropic SDK 사용 제거, 문맥에 바깥 방향 부호 추가, 선택 요소에 맞는 예시 요청 문구 생성 함수. | Dev | 32 | src/ai/assistClient.ts, src/core/assist/context.ts, src/core/assist/example.ts |
-| [ ] 34 | 설정과 말풍선: API 키 입력을 브리지 주소·토큰 입력과 연결 확인 버튼으로 교체, 말풍선에 예시 문구 하나(누르면 입력란에 채움), 브리지 꺼짐 안내는 한 줄. | UI | 33 | AssistSettings.tsx, AssistBubble.tsx, assistSettings.ts |
-| [ ] 35 | 독립 검증: 토큰 없는 요청·다른 Origin 거부, 셸 문자 주입 무해, 가짜 CLI로 20개 요청 흐름, 전송 본문에 치수 값 없음, 브리지 꺼짐에도 편집 동작. | QA | 32 | tests/acceptance/assist/, tests/bridge/ |
-| [ ] 36 | 통합: `assist-bridge` 스크립트, `@anthropic-ai/sdk` 의존성 제거, README 사용법. | 통합 | 32–35 | package.json, README*.md |
+| [x] 32 | 로컬 브리지: `127.0.0.1` 전용, 시작할 때 일회용 토큰 출력, 토큰·Origin 검사, CORS는 편집기 주소만 허용, 본문 크기 제한, 요청마다 `claude -p`를 인자 배열로 실행(셸 미사용, 요청은 표준 입력), 시간 제한, 응답 JSON 재검증, 오류 코드 구분. 실행 파일 경로는 주입 가능. | Dev | 없음 | bridge/server.mjs, bridge/*.test.ts |
+| [x] 33 | 브라우저 쪽 클라이언트 교체: `createBridgeAssistClient({ url, token })`, 오류 코드(no-bridge, auth, timeout, cli-error, invalid-reply), Anthropic SDK 사용 제거, 문맥에 바깥 방향 부호 추가, 선택 요소에 맞는 예시 요청 문구 생성 함수. | Dev | 32 | src/ai/assistClient.ts, src/core/assist/context.ts, src/core/assist/example.ts |
+| [x] 34 | 설정과 말풍선: API 키 입력을 브리지 주소·토큰 입력과 연결 확인 버튼으로 교체, 말풍선에 예시 문구 하나(누르면 입력란에 채움), 브리지 꺼짐 안내는 한 줄. | UI | 33 | AssistSettings.tsx, AssistBubble.tsx, assistSettings.ts |
+| [x] 35 | 독립 검증: 토큰 없는 요청·다른 Origin 거부, 셸 문자 주입 무해, 가짜 CLI로 20개 요청 흐름, 전송 본문에 치수 값 없음, 브리지 꺼짐에도 편집 동작. | QA | 32 | tests/acceptance/assist/, tests/bridge/ |
+| [x] 36 | 통합: `assist-bridge` 스크립트, `@anthropic-ai/sdk` 의존성 제거, README 사용법. | 통합 | 32–35 | package.json, README*.md |
 
 - [ ] **점검 I**　실제 `claude -p`로 연습 패턴에서 동그라미→요청→미리보기→적용을 확인하고 데모 영상을 찍는다.

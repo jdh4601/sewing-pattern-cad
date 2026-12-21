@@ -34,7 +34,8 @@ All values are millimetres.
 - Save and reopen an editable `.pattern.json` source file; browser auto-recovery of the last valid document.
 - DXF export (R12 ASCII, millimetres, closed outlines, open guides, 100 mm check lines).
 - PDF export at 1:1 on one page or tiled on A4 with 10 mm overlap, page numbers and alignment marks.
-- Everything runs locally in the browser. No account, no server, and measurements and drawings are never sent anywhere.
+- Area-select natural-language editing (optional): circle part of the drawing with the pen, type a request such as "move the hem side point 5 mm outward", preview the change and apply it as one undo step. Ambiguous requests get a clarifying question.
+- Everything runs locally in the browser. No account and no server. Measurement values are never sent anywhere; the optional assist sends only point names, roles and formula offsets to the Claude Code CLI on your own Mac.
 
 Not in the first version: seam allowance, notches, darts, grading across sizes, DXF import, AAMA/ASTM garment formats, 3D fitting.
 
@@ -47,6 +48,16 @@ npm install
 npm run dev      # start the editor at http://localhost:5173
 npm run check    # typecheck, lint, tests and production build
 ```
+
+### Natural-language editing (optional)
+
+Requires the [Claude Code](https://claude.com/claude-code) CLI, signed in, and Node.js 22.18 or later.
+
+```bash
+npm run assist-bridge   # listens on 127.0.0.1:8787 and prints a one-time token
+```
+
+In the editor open the pen tool's settings, paste the token and press 연결 확인 (check connection). The bridge runs `claude -p` with no tools for each request; no API key is needed. See [bridge/README.md](bridge/README.md).
 
 Other scripts: `npm run test`, `npm run typecheck`, `npm run lint`, `npm run build`.
 
