@@ -50,6 +50,7 @@ interface BoardProps {
   activeSnap?: SnapTarget | null;
   draftPointIds?: readonly Id[];
   activeLasso?: ActiveLassoState | null;
+  showLassoNumbers?: boolean;
   assistPreview?: AssistPreview | null;
   assistPreviewEvaluated?: EvaluatedDocument | null;
   showGuides: boolean;
@@ -67,6 +68,7 @@ interface BoardProps {
   onPreviewDocument?: (document: PatternDocument) => void;
   onCommitDragDocument?: (document: PatternDocument) => void;
   bubbleOverlay?: React.ReactNode;
+  renderBubbleOverlay?: (boardSize: { width: number; height: number }) => React.ReactNode;
 }
 
 function getPointStateKind(point: PatternPoint): 'free' | 'formula' | 'corrected' {
@@ -154,6 +156,7 @@ export function Board({
   activeSnap = null,
   draftPointIds = [],
   activeLasso = null,
+  showLassoNumbers = false,
   assistPreview = null,
   assistPreviewEvaluated = null,
   showGuides,
@@ -171,6 +174,7 @@ export function Board({
   onPreviewDocument,
   onCommitDragDocument,
   bubbleOverlay = null,
+  renderBubbleOverlay,
 }: BoardProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -631,6 +635,7 @@ export function Board({
             activePath={drawingLassoPath ?? activeLasso?.path ?? null}
             drawing={drawingLassoPath !== null}
             selection={drawingLassoPath ? null : (activeLasso?.selection ?? null)}
+            showNumbers={showLassoNumbers}
             previewDocument={assistPreview?.next ?? null}
             previewEvaluated={assistPreviewEvaluated}
             annotations={document.annotations ?? []}
@@ -639,7 +644,7 @@ export function Board({
             onSelectAnnotation={onSelectAnnotation}
           />
         </svg>
-        {bubbleOverlay}
+        {renderBubbleOverlay ? renderBubbleOverlay(size) : bubbleOverlay}
         {onViewportChange && (
           <div className="zoom-controls" role="group" aria-label="화면 확대 및 이동 제어">
             <button

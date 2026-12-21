@@ -29,7 +29,7 @@ import { useAssistClient } from './ui/assistContext';
 import type { AssistSettingsState } from './ui/assistSettings';
 import { loadAssistSettings, saveAssistSettings } from './ui/assistSettings';
 import { createSkirtPracticeDocument } from './ui/fixtures/skirtFixture';
-import { lassoBubbleAnchor } from './ui/lasso';
+import { computeBubblePosition, computeLassoBounds } from './ui/lasso';
 import { fromDomKeyboardEvent } from './ui/shortcuts';
 import { createInitialState, editorReducer } from './ui/state/reducer';
 import { SaveStatus, ToolKind } from './ui/state/types';
@@ -68,6 +68,7 @@ export function App({ assistClient: propAssistClient }: AppProps = {}) {
     element: AssistElement;
     nonce: number;
   } | null>(null);
+  const [showLassoNumbers, setShowLassoNumbers] = useState(false);
 
   const injectedClient = propAssistClient ?? contextAssistClient;
   const effectiveAssistEnabled = injectedClient !== null || assistSettings.enabled;
@@ -357,6 +358,7 @@ export function App({ assistClient: propAssistClient }: AppProps = {}) {
             activeSnap={state.activeSnap}
             draftPointIds={state.draftPointIds}
             activeLasso={state.activeLasso}
+            showLassoNumbers={showLassoNumbers}
             assistPreview={state.assistPreview}
             assistPreviewEvaluated={state.assistPreviewEvaluated}
             showGuides={state.showGuides}
@@ -391,8 +393,22 @@ export function App({ assistClient: propAssistClient }: AppProps = {}) {
             onCommitDragDocument={(document) =>
               dispatch({ type: 'COMMIT_DRAG_DOCUMENT', document })
             }
-            bubbleOverlay={
-              state.activeLasso ? (
+            renderBubbleOverlay={(boardSize) => {
+              if (!state.activeLasso) return null;
+              const bounds = computeLassoBounds(state.activeLasso.path);
+              const topLeft = docToScreen({ x: bounds.minX, y: bounds.minY }, state.viewport);
+              const bottomRight = docToScreen({ x: bounds.maxX, y: bounds.maxY }, state.viewport);
+              const pos = computeBubblePosition(
+                {
+                  minX: Math.min(topLeft.x, bottomRight.x),
+                  minY: Math.min(topLeft.y, bottomRight.y),
+                  maxX: Math.max(topLeft.x, bottomRight.x),
+                  maxY: Math.max(topLeft.y, bottomRight.y),
+                },
+                boardSize,
+                { width: 296, height: 124 },
+              );
+              return (
                 <AssistBubble
                   key={`${state.activeLasso.path.length}-${state.activeLasso.initialText ?? ''}`}
                   document={state.document}
@@ -402,17 +418,9 @@ export function App({ assistClient: propAssistClient }: AppProps = {}) {
                   initialText={state.activeLasso.initialText}
                   assistEnabled={effectiveAssistEnabled}
                   client={activeAssistClient}
-                  positionStyle={(() => {
-                    const anchor = docToScreen(
-                      lassoBubbleAnchor(state.activeLasso.path),
-                      state.viewport,
-                    );
-                    return {
-                      left: `${Math.max(12, Math.min(360, Math.round(anchor.x + 12)))}px`,
-                      top: `${Math.max(12, Math.min(260, Math.round(anchor.y - 40)))}px`,
-                    };
-                  })()}
+                  positionStyle={{ left: `${pos.left}px`, top: `${pos.top}px` }}
                   pickedCandidate={pickedCandidate}
+                  onShowNumbersChange={setShowLassoNumbers}
                   onPreviewChange={(preview) => dispatch({ type: 'SET_ASSIST_PREVIEW', preview })}
                   onApply={(nextDoc) =>
                     dispatch({ type: 'APPLY_ASSIST_DOCUMENT', document: nextDoc })
@@ -421,8 +429,8 @@ export function App({ assistClient: propAssistClient }: AppProps = {}) {
                   onOpenSettings={() => setShowAssistSettings(true)}
                   onClose={() => dispatch({ type: 'CLEAR_LASSO_SESSION' })}
                 />
-              ) : null
-            }
+              );
+            }}
           />
         </main>
 

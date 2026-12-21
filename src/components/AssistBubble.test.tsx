@@ -21,30 +21,65 @@ const TWO_POINT_LASSO = [
   { x: 240, y: 200 },
 ];
 
-describe('Task 29: AssistBubble (IME, Esc, question, preview/apply undo, inspect payload, note)', () => {
-  it('guards_koreanImeCompositionOnEnter_andClosesOnEscWithoutChangingDocument', () => {
+describe('Task 29: minimal AssistBubble (chip, overflow menu, IME, Esc/outside close, preview/undo)', () => {
+  it('renders_minimalPromptWithoutHeadingOrExpandedList_andTogglesCandidateChipAndNumbers', () => {
     const doc = createSkirtPracticeDocument();
     const evaluated = evaluatePatternDocument(doc);
-    const selection = selectInLassoDoc(doc, evaluated, HIP_LASSO);
-    const ask = vi.fn();
-    const client: AssistClient = { ask };
-    const onApply = vi.fn();
-    const onClose = vi.fn();
+    const selection = selectInLassoDoc(doc, evaluated, TWO_POINT_LASSO);
+    const onShowNumbersChange = vi.fn();
 
     render(
       <AssistBubble
         document={doc}
         evaluated={evaluated}
-        path={HIP_LASSO}
+        path={TWO_POINT_LASSO}
         selection={selection}
         assistEnabled={true}
-        client={client}
+        client={{ ask: vi.fn() }}
+        onShowNumbersChange={onShowNumbersChange}
         onPreviewChange={vi.fn()}
-        onApply={onApply}
+        onApply={vi.fn()}
         onSaveNote={vi.fn()}
         onOpenSettings={vi.fn()}
-        onClose={onClose}
+        onClose={vi.fn()}
       />,
+    );
+
+    expect(screen.queryByText('영역 지정 수정')).toBeNull();
+    expect(screen.queryByRole('list', { name: '선택된 후보 목록' })).toBeNull();
+
+    const chip = screen.getByRole('button', { name: new RegExp(`${selection.targets.length}개 선택`) });
+    fireEvent.click(chip);
+
+    expect(screen.getByRole('list', { name: '선택된 후보 목록' })).toBeTruthy();
+    expect(onShowNumbersChange).toHaveBeenLastCalledWith(true);
+  });
+
+  it('guards_koreanImeOnEnter_andClosesOnEscOrOutsideClickWithoutChanges', () => {
+    const doc = createSkirtPracticeDocument();
+    const evaluated = evaluatePatternDocument(doc);
+    const selection = selectInLassoDoc(doc, evaluated, HIP_LASSO);
+    const ask = vi.fn();
+    const onApply = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <div>
+        <div data-testid="outside-area">외부</div>
+        <AssistBubble
+          document={doc}
+          evaluated={evaluated}
+          path={HIP_LASSO}
+          selection={selection}
+          assistEnabled={true}
+          client={{ ask }}
+          onPreviewChange={vi.fn()}
+          onApply={onApply}
+          onSaveNote={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onClose={onClose}
+        />
+      </div>,
     );
 
     const input = screen.getByLabelText('자연어 수정 요청');
@@ -55,10 +90,13 @@ describe('Task 29: AssistBubble (IME, Esc, question, preview/apply undo, inspect
 
     fireEvent.keyDown(input, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.pointerDown(screen.getByTestId('outside-area'));
+    expect(onClose).toHaveBeenCalledTimes(2);
     expect(onApply).not.toHaveBeenCalled();
   });
 
-  it('shows_previewAndAppliesAsSingleUndoStep_afterClarificationOptionClicked', async () => {
+  it('shows_minimalClarificationAndShortPreview_thenAppliesAsSingleUndoStep', async () => {
     const doc = createSkirtPracticeDocument();
     const evaluated = evaluatePatternDocument(doc);
     const selection = selectInLassoDoc(doc, evaluated, TWO_POINT_LASSO);
@@ -84,7 +122,7 @@ describe('Task 29: AssistBubble (IME, Esc, question, preview/apply undo, inspect
           ok: true,
           reply: {
             kind: 'commands',
-            summary: '앞판 엉덩이 옆점을 X축으로 +5 mm 보정합니다.',
+            summary: '앞판 엉덩이 옆점 X +5 mm',
             commands: [{ type: 'offset_point', pointId: 'f-hip-side', axis: 'x', deltaMm: 5 }],
           },
         };
@@ -117,7 +155,7 @@ describe('Task 29: AssistBubble (IME, Esc, question, preview/apply undo, inspect
     expect(await screen.findByText('어느 점을 옮길까요?')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /앞판 엉덩이 옆점/ }));
 
-    expect(await screen.findByText(/260 → 265 mm/)).toBeTruthy();
+    expect(await screen.findByText(/앞판.*엉덩이 옆점.*X.*\+5 mm/)).toBeTruthy();
     expect(onPreviewChange).toHaveBeenLastCalledWith(
       expect.objectContaining({
         changes: expect.arrayContaining([
@@ -129,7 +167,6 @@ describe('Task 29: AssistBubble (IME, Esc, question, preview/apply undo, inspect
     fireEvent.click(screen.getByRole('button', { name: '적용' }));
     expect(onApply).toHaveBeenCalledTimes(1);
 
-    // Verify applying via reducer is exactly 1 undo step
     const appliedDoc = onApply.mock.calls[0]![0];
     let state = createInitialState(doc);
     state = editorReducer(state, { type: 'APPLY_ASSIST_DOCUMENT', document: appliedDoc });
@@ -140,11 +177,12 @@ describe('Task 29: AssistBubble (IME, Esc, question, preview/apply undo, inspect
     expect(state.evaluated.points.get('f-hip-side')?.x.value).toBe(260);
   });
 
-  it('inspects_requestPayloadWithoutDimensionValues_andSavesNoteOffline', async () => {
+  it('exposes_payloadInspectAndSaveNoteInOverflowMenu_andShortOffNoticeWithSettingsLink', async () => {
     const doc = createSkirtPracticeDocument();
     const evaluated = evaluatePatternDocument(doc);
     const selection = selectInLassoDoc(doc, evaluated, HIP_LASSO);
     const onSaveNote = vi.fn();
+    const onOpenSettings = vi.fn();
 
     render(
       <AssistBubble
@@ -157,21 +195,29 @@ describe('Task 29: AssistBubble (IME, Esc, question, preview/apply undo, inspect
         onPreviewChange={vi.fn()}
         onApply={vi.fn()}
         onSaveNote={onSaveNote}
-        onOpenSettings={vi.fn()}
+        onOpenSettings={onOpenSettings}
         onClose={vi.fn()}
       />,
     );
 
+    // Short muted notice + small settings link
+    fireEvent.click(screen.getByRole('button', { name: '설정' }));
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+
     const input = screen.getByLabelText('자연어 수정 요청');
     fireEvent.change(input, { target: { value: '옆선 5 mm 여유 추가' } });
 
-    fireEvent.click(screen.getByRole('button', { name: '전송 내용 보기' }));
+    // Open overflow menu '⋯' -> 전송 내용 보기
+    fireEvent.click(screen.getByRole('button', { name: '더 보기' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '전송 내용 보기' }));
     const payload = await screen.findByLabelText('전송 내용 미리보기');
     expect(payload.textContent).toContain('옆선 5 mm 여유 추가');
     expect(payload.textContent).not.toContain('960');
     expect(payload.textContent).not.toContain('600');
 
-    fireEvent.click(screen.getByRole('button', { name: '메모로 남기기' }));
+    // Open overflow menu '⋯' -> 메모로 남기기
+    fireEvent.click(screen.getByRole('button', { name: '더 보기' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '메모로 남기기' }));
     expect(onSaveNote).toHaveBeenCalledWith(
       expect.objectContaining({
         text: '옆선 5 mm 여유 추가',

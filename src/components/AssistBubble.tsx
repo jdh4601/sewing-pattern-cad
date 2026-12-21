@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { AssistClient } from '../ai/assistClient';
+import type { Annotation, DisplayUnit, EvaluatedDocument, PatternDocument } from '../model/document';
+import { AnnotationStatus } from '../model/document';
 import type {
   AssistChange,
   AssistContext,
@@ -15,8 +17,6 @@ import {
   describeAssistRequestDoc,
   validateAssistCommandDoc,
 } from '../ui/coreAdapter';
-import type { Annotation, DisplayUnit, EvaluatedDocument, PatternDocument } from '../model/document';
-import { AnnotationStatus } from '../model/document';
 import { isImeComposing } from '../ui/formulaErrors';
 import { circledNumber } from '../ui/lasso';
 
@@ -38,6 +38,7 @@ interface AssistBubbleProps {
   client: AssistClient | null;
   positionStyle?: React.CSSProperties;
   pickedCandidate?: { element: AssistElement; nonce: number } | null;
+  onShowNumbersChange?: (show: boolean) => void;
   onPreviewChange: (preview: AssistPreview | null) => void;
   onApply: (nextDocument: PatternDocument) => void;
   onSaveNote: (annotation: Annotation) => void;
@@ -45,30 +46,23 @@ interface AssistBubbleProps {
   onClose: () => void;
 }
 
-function formatAxisVal(mm: number, unit: DisplayUnit): string {
+function formatNum(mm: number, unit: DisplayUnit): string {
   const value = unit === 'cm' ? mm / 10 : mm;
-  const rounded = Math.round(value * 100) / 100;
-  return String(rounded);
+  return String(Math.round(value * 100) / 100);
 }
 
-function formatSignedVal(mm: number, unit: DisplayUnit): string {
-  if (Math.abs(mm) < 1e-9) return '0';
-  const sign = mm > 0 ? '+' : '-';
-  return `${sign}${formatAxisVal(Math.abs(mm), unit)}`;
-}
-
-function formatChangeLine(change: AssistChange, unit: DisplayUnit): string {
-  const b = change.before;
-  const a = change.after;
-  const offsetText =
-    b.offset !== a.offset
-      ? `보정 ${formatSignedVal(b.offset, unit)} → ${formatSignedVal(a.offset, unit)} · `
-      : '';
-  return `${change.label} · 수식값 ${formatAxisVal(a.base, unit)} · ${offsetText}결과 ${formatAxisVal(b.value, unit)} → ${formatAxisVal(a.value, unit)} ${unit}`;
+function formatCompactChange(change: AssistChange, unit: DisplayUnit): string {
+  const label = change.label.replace(/\s*·\s*/g, ' ');
+  const delta = change.after.value - change.before.value;
+  if (Math.abs(delta) < 1e-6) {
+    return `${label} ${formatNum(change.after.value, unit)} ${unit}`;
+  }
+  const sign = delta > 0 ? '+' : '-';
+  return `${label} ${sign}${formatNum(Math.abs(delta), unit)} ${unit}`;
 }
 
 export function AssistBubble({
-  document,
+  document: patternDoc,
   evaluated,
   path,
   selection,
@@ -77,6 +71,7 @@ export function AssistBubble({
   client,
   positionStyle,
   pickedCandidate = null,
+  onShowNumbersChange,
   onPreviewChange,
   onApply,
   onSaveNote,
@@ -89,22 +84,47 @@ export function AssistBubble({
   const [phase, setPhase] = useState<BubblePhase>({ kind: 'input' });
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [payloadPreview, setPayloadPreview] = useState<string | null>(null);
+  const [chipPinned, setChipPinned] = useState(false);
+  const [chipHovered, setChipHovered] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
+  const bubbleRef = useRef<HTMLDivElement | null>(null);
   const composingRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const handledPickRef = useRef<number>(0);
 
-  const handleClose = useCallback(() => {
-    abortRef.current?.abort();
-    onPreviewChange(null);
-    onClose();
-  }, [onClose, onPreviewChange]);
+  const listExpanded = chipPinned || chipHovered;
+  const shouldShowNumbers = listExpanded || phase.kind === 'question';
+
+  useEffect(() => {
+    onShowNumbersChange?.(shouldShowNumbers);
+  }, [onShowNumbersChange, shouldShowNumbers]);
 
   useEffect(() => {
     return () => {
+      onShowNumbersChange?.(false);
       abortRef.current?.abort();
     };
-  }, []);
+  }, [onShowNumbersChange]);
+
+  const handleClose = useCallback(() => {
+    abortRef.current?.abort();
+    onPreviewChange(null);
+    onShowNumbersChange?.(false);
+    onClose();
+  }, [onClose, onPreviewChange, onShowNumbersChange]);
+
+  useEffect(() => {
+    const handleOutsidePointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      if (bubbleRef.current?.contains(target)) return;
+      if (target.closest('.cad-lasso-badge')) return;
+      handleClose();
+    };
+    window.document.addEventListener('pointerdown', handleOutsidePointerDown);
+    return () => window.document.removeEventListener('pointerdown', handleOutsidePointerDown);
+  }, [handleClose]);
 
   const submitRequest = useCallback(
     async (
@@ -113,16 +133,9 @@ export function AssistBubble({
       sel: LassoSelection,
     ) => {
       const trimmed = text.trim();
-      if (!trimmed) {
-        setErrorMsg('수정 요청을 입력해 주세요.');
-        return;
-      }
+      if (!trimmed) return;
       if (!assistEnabled || !client) {
-        setErrorMsg(
-          !assistEnabled
-            ? '자연어 수정 기능이 꺼져 있습니다. 설정에서 API 키를 입력해 켤 수 있습니다.'
-            : 'Claude API 키가 설정되지 않았습니다. 설정에서 키를 입력해 주세요.',
-        );
+        setErrorMsg(!assistEnabled ? '자연어 수정 꺼짐' : 'API 키 필요');
         return;
       }
 
@@ -130,10 +143,11 @@ export function AssistBubble({
       const controller = new AbortController();
       abortRef.current = controller;
       setErrorMsg(null);
+      setMenuOpen(false);
       setPhase({ kind: 'loading' });
       onPreviewChange(null);
 
-      const context = buildAssistContextDoc(document, evaluated, sel, trimmed, nextClarifications);
+      const context = buildAssistContextDoc(patternDoc, evaluated, sel, trimmed, nextClarifications);
       const outcome = await client.ask(context, controller.signal);
       if (controller.signal.aborted) return;
 
@@ -153,9 +167,7 @@ export function AssistBubble({
       if (reply.kind === 'question') {
         if (nextClarifications.length >= MAX_CLARIFICATIONS) {
           setPhase({ kind: 'input' });
-          setErrorMsg(
-            '되묻기 최대 횟수(2회)에 도달했습니다. 도면에서 대상을 직접 선택하거나 더 구체적으로 입력해 주세요.',
-          );
+          setErrorMsg('대상을 직접 선택해 주세요.');
           return;
         }
         setPhase({ kind: 'question', question: reply.question, options: reply.options });
@@ -164,7 +176,7 @@ export function AssistBubble({
 
       const targetIds = sel.targets.map((t) => t.id);
       for (const cmd of reply.commands) {
-        const check = validateAssistCommandDoc(document, evaluated, cmd, targetIds);
+        const check = validateAssistCommandDoc(patternDoc, evaluated, cmd, targetIds);
         if (!check.ok) {
           setPhase({ kind: 'input' });
           setErrorMsg(check.error.message);
@@ -172,7 +184,7 @@ export function AssistBubble({
         }
       }
 
-      const previewRes = buildAssistPreviewDoc(document, evaluated, reply.commands);
+      const previewRes = buildAssistPreviewDoc(patternDoc, evaluated, reply.commands);
       if (!previewRes.ok) {
         setPhase({ kind: 'input' });
         setErrorMsg(previewRes.error.message);
@@ -182,7 +194,7 @@ export function AssistBubble({
       onPreviewChange(previewRes.value);
       setPhase({ kind: 'preview', summary: reply.summary, preview: previewRes.value });
     },
-    [assistEnabled, client, document, evaluated, onPreviewChange],
+    [assistEnabled, client, evaluated, onPreviewChange, patternDoc],
   );
 
   const answerClarification = useCallback(
@@ -211,15 +223,16 @@ export function AssistBubble({
   }, [activeSelection.targets, answerClarification, phase.kind, pickedCandidate]);
 
   const handleTogglePayload = async () => {
+    setMenuOpen(false);
     if (payloadPreview !== null) {
       setPayloadPreview(null);
       return;
     }
     const ctx = buildAssistContextDoc(
-      document,
+      patternDoc,
       evaluated,
       activeSelection,
-      requestText.trim() || '(입력 대기 중)',
+      requestText.trim() || '(입력 대기)',
       clarifications,
     );
     const described = await describeAssistRequestDoc(ctx);
@@ -227,6 +240,7 @@ export function AssistBubble({
   };
 
   const handleSaveNote = () => {
+    setMenuOpen(false);
     const trimmed = requestText.trim() || '영역 메모';
     const note: Annotation = {
       id: `note-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -237,28 +251,27 @@ export function AssistBubble({
       targetIds: activeSelection.targets.map((t) => t.id),
     };
     onPreviewChange(null);
+    onShowNumbersChange?.(false);
     onSaveNote(note);
   };
 
-  const handleAcceptSuggestion = () => {
-    if (!activeSelection.nearestSuggestion) return;
-    setActiveSelection({ targets: [activeSelection.nearestSuggestion] });
-  };
-
-  const candidateIndexOf = (elementId?: string): string => {
+  const candidatePrefix = (elementId?: string): string => {
     if (!elementId) return '';
     const idx = activeSelection.targets.findIndex((t) => t.id === elementId);
     return idx >= 0 ? `${circledNumber(idx)} ` : '';
   };
 
   const canSend = assistEnabled && client !== null && requestText.trim().length > 0;
+  const targetCount = activeSelection.targets.length;
 
   return (
     <div
+      ref={bubbleRef}
       className="assist-bubble"
       style={positionStyle}
       role="dialog"
       aria-label="영역 지정 자연어 수정 말풍선"
+      onPointerDown={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.stopPropagation();
@@ -266,32 +279,71 @@ export function AssistBubble({
         }
       }}
     >
-      <div className="assist-bubble-header">
-        <strong>영역 지정 수정</strong>
-        <span className="badge">후보 {activeSelection.targets.length}개</span>
-        <button
-          type="button"
-          className="btn-icon"
-          aria-label="말풍선 닫기"
-          onClick={handleClose}
-        >
-          ×
-        </button>
+      <div className="assist-micro-row">
+        {targetCount > 0 ? (
+          <div
+            className="assist-chip-wrap"
+            onMouseEnter={() => setChipHovered(true)}
+            onMouseLeave={() => setChipHovered(false)}
+          >
+            <button
+              type="button"
+              className={`assist-chip${listExpanded ? ' is-open' : ''}`}
+              aria-expanded={listExpanded}
+              onClick={() => setChipPinned((prev) => !prev)}
+            >
+              {targetCount}개 선택
+            </button>
+          </div>
+        ) : activeSelection.nearestSuggestion ? (
+          <button
+            type="button"
+            className="assist-chip"
+            onClick={() =>
+              setActiveSelection({ targets: [activeSelection.nearestSuggestion!] })
+            }
+          >
+            가까운 선 선택
+          </button>
+        ) : (
+          <span className="assist-chip-muted">선택 없음</span>
+        )}
+
+        <div className="assist-menu-wrap">
+          <button
+            type="button"
+            className="assist-overflow-btn"
+            aria-label="더 보기"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((prev) => !prev)}
+          >
+            ⋯
+          </button>
+          {menuOpen && (
+            <div className="assist-overflow-menu" role="menu">
+              <button
+                type="button"
+                className="assist-menu-item"
+                role="menuitem"
+                onClick={() => void handleTogglePayload()}
+              >
+                전송 내용 보기
+              </button>
+              <button
+                type="button"
+                className="assist-menu-item"
+                role="menuitem"
+                onClick={handleSaveNote}
+              >
+                메모로 남기기
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
-      {activeSelection.targets.length === 0 && activeSelection.nearestSuggestion && (
-        <div className="assist-suggestion">
-          <span>
-            동그라미 안에 요소가 없습니다. 가장 가까운 선:{' '}
-            <strong>{activeSelection.nearestSuggestion.description}</strong>
-          </span>
-          <button type="button" className="btn btn-sm" onClick={handleAcceptSuggestion}>
-            이 선 선택
-          </button>
-        </div>
-      )}
-
-      {activeSelection.targets.length > 0 && (
+      {listExpanded && targetCount > 0 && (
         <ul className="assist-candidate-list" aria-label="선택된 후보 목록">
           {activeSelection.targets.map((target, idx) => (
             <li key={`${target.kind}-${target.id}`}>
@@ -301,97 +353,103 @@ export function AssistBubble({
         </ul>
       )}
 
-      <div className="assist-input-row">
-        <input
-          type="text"
-          className="field-input assist-text-input"
-          aria-label="자연어 수정 요청"
-          placeholder="예: 여기 5 mm 바깥으로"
-          value={requestText}
-          disabled={phase.kind === 'loading'}
-          onCompositionStart={() => {
-            composingRef.current = true;
-          }}
-          onCompositionEnd={() => {
-            composingRef.current = false;
-          }}
-          onChange={(e) => setRequestText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !isImeComposing(e, composingRef.current)) {
-              e.preventDefault();
+      {phase.kind === 'input' || phase.kind === 'loading' ? (
+        <div className="assist-input-bar">
+          <input
+            type="text"
+            className="assist-input"
+            aria-label="자연어 수정 요청"
+            placeholder="무엇을 바꿀까요?"
+            value={requestText}
+            disabled={phase.kind === 'loading'}
+            onCompositionStart={() => {
+              composingRef.current = true;
+            }}
+            onCompositionEnd={() => {
+              composingRef.current = false;
+            }}
+            onChange={(e) => setRequestText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !isImeComposing(e, composingRef.current)) {
+                e.preventDefault();
+                setClarifications([]);
+                void submitRequest(requestText, [], activeSelection);
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="assist-send-btn"
+            aria-label="요청 보내기"
+            disabled={!canSend || phase.kind === 'loading'}
+            onClick={() => {
+              setClarifications([]);
               void submitRequest(requestText, [], activeSelection);
-            }
-          }}
-        />
-      </div>
-
-      {(!assistEnabled || !client) && (
-        <div className="assist-off-notice">
-          <span>
-            {!assistEnabled
-              ? '자연어 수정 기능이 꺼져 있습니다.'
-              : 'API 키가 설정되지 않았습니다.'}
-          </span>
-          <button type="button" className="btn btn-sm" onClick={onOpenSettings}>
-            설정 열기
+            }}
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                d="M8 13V3M3.5 7.5L8 3l4.5 4.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
           </button>
         </div>
-      )}
+      ) : null}
 
       {phase.kind === 'loading' && (
-        <p className="muted" role="status">
-          요청을 해석하는 중입니다...
+        <p className="assist-muted-line" role="status">
+          생각하는 중…
+        </p>
+      )}
+
+      {phase.kind === 'input' && (!assistEnabled || !client) && (
+        <p className="assist-muted-line">
+          <span>{!assistEnabled ? '자연어 수정 꺼짐' : 'API 키 필요'}</span>
+          <span aria-hidden="true"> · </span>
+          <button
+            type="button"
+            className="assist-link-btn"
+            onClick={onOpenSettings}
+          >
+            설정
+          </button>
         </p>
       )}
 
       {phase.kind === 'question' && (
-        <div className="assist-question-box">
-          <div className="assist-question-head">
-            <strong>{phase.question}</strong>
-            <span className="badge">
-              되묻기 {clarifications.length + 1}/{MAX_CLARIFICATIONS}
-            </span>
-          </div>
+        <div className="assist-question">
+          <p className="assist-question-text">{phase.question}</p>
           <div className="assist-options">
             {phase.options.map((opt, idx) => (
               <button
                 key={`${opt.label}-${idx}`}
                 type="button"
-                className="btn btn-sm"
+                className="assist-option-btn"
                 onClick={() => answerClarification(opt.label)}
               >
-                {candidateIndexOf(opt.elementId)}
+                {candidatePrefix(opt.elementId)}
                 {opt.label}
               </button>
             ))}
           </div>
-          <p className="muted">버튼을 누르거나 도면의 ①·② 번호를 클릭해 답할 수 있습니다.</p>
         </div>
       )}
 
       {phase.kind === 'preview' && (
-        <div className="assist-preview-box" aria-label="변경 미리보기">
-          <strong>미리보기: {phase.summary}</strong>
-          <ul className="assist-change-list">
-            {phase.preview.changes.map((change, idx) => (
-              <li key={`${change.elementId}-${idx}`}>
-                {formatChangeLine(change, document.displayUnit)}
-              </li>
-            ))}
-          </ul>
-          <p className="muted">도면에 바뀐 윤곽이 점선으로 표시됩니다. 적용은 실행 취소 한 단계입니다.</p>
-          <div className="assist-actions">
-            <button
-              type="button"
-              className="btn btn-sm btn-primary"
-              aria-label="적용"
-              onClick={() => {
-                onPreviewChange(null);
-                onApply(phase.preview.next);
-              }}
-            >
-              적용
-            </button>
+        <div className="assist-preview" aria-label="변경 미리보기">
+          <p className="assist-preview-line">
+            {phase.preview.changes.length > 0
+              ? phase.preview.changes
+                  .map((c) => formatCompactChange(c, patternDoc.displayUnit))
+                  .join(' · ')
+              : phase.summary}
+          </p>
+          <div className="assist-preview-actions">
             <button
               type="button"
               className="btn btn-sm"
@@ -403,12 +461,24 @@ export function AssistBubble({
             >
               취소
             </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              aria-label="적용"
+              onClick={() => {
+                onPreviewChange(null);
+                onShowNumbersChange?.(false);
+                onApply(phase.preview.next);
+              }}
+            >
+              적용
+            </button>
           </div>
         </div>
       )}
 
       {errorMsg && (
-        <p className="field-error" role="alert">
+        <p className="assist-error-line" role="alert">
           {errorMsg}
         </p>
       )}
@@ -418,39 +488,6 @@ export function AssistBubble({
           {payloadPreview}
         </pre>
       )}
-
-      <div className="assist-footer-actions">
-        <button
-          type="button"
-          className="btn btn-sm"
-          aria-label="전송 내용 보기"
-          onClick={() => void handleTogglePayload()}
-        >
-          전송 내용 보기
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm"
-          aria-label="메모로 남기기"
-          onClick={handleSaveNote}
-        >
-          메모로 남기기
-        </button>
-        {phase.kind !== 'preview' && (
-          <button
-            type="button"
-            className="btn btn-sm btn-primary"
-            aria-label="요청 보내기"
-            disabled={!canSend || phase.kind === 'loading'}
-            onClick={() => {
-              setClarifications([]);
-              void submitRequest(requestText, [], activeSelection);
-            }}
-          >
-            요청 보내기
-          </button>
-        )}
-      </div>
     </div>
   );
 }

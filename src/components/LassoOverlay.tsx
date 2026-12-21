@@ -7,7 +7,7 @@ import type {
   Vec2,
 } from '../model/document';
 import { AnnotationStatus } from '../model/document';
-import { circledNumber, lassoPathToSvgD } from '../ui/lasso';
+import { circledNumber, lassoPathToSmoothSvgD } from '../ui/lasso';
 import { Curve } from './Curve';
 
 interface LassoOverlayProps {
@@ -16,6 +16,8 @@ interface LassoOverlayProps {
   activePath: LassoPath | null;
   drawing: boolean;
   selection: LassoSelection | null;
+  /** Numbered badges ①② appear only when the candidate chip is expanded or during clarification. */
+  showNumbers?: boolean;
   previewDocument?: PatternDocument | null;
   previewEvaluated?: EvaluatedDocument | null;
   annotations?: readonly Annotation[];
@@ -60,6 +62,7 @@ export function LassoOverlay({
   activePath,
   drawing,
   selection,
+  showNumbers = false,
   previewDocument = null,
   previewEvaluated = null,
   annotations = [],
@@ -80,7 +83,7 @@ export function LassoOverlay({
   return (
     <g className="cad-lasso-layer">
       {openAnnotations.map((note) => {
-        const d = lassoPathToSvgD(note.path, true);
+        const d = lassoPathToSmoothSvgD(note.path, true);
         if (!d) return null;
         const first = note.path[0]!;
         return (
@@ -126,8 +129,8 @@ export function LassoOverlay({
       {activePath && activePath.length >= 2 && (
         <path
           data-testid="lasso-path"
-          d={lassoPathToSvgD(activePath, !drawing)}
-          className={`cad-lasso-path${drawing ? ' is-drawing' : ''}`}
+          d={lassoPathToSmoothSvgD(activePath, !drawing)}
+          className={`cad-lasso-path${drawing ? ' is-drawing' : ' is-closed'}`}
         />
       )}
 
@@ -157,34 +160,36 @@ export function LassoOverlay({
               <circle
                 cx={pos.x}
                 cy={pos.y}
-                r={radiusMm * 2.1}
+                r={radiusMm * 2.2}
                 className="cad-lasso-point-halo"
                 aria-hidden="true"
               />
             )}
-            <g
-              className="cad-lasso-badge"
-              transform={`translate(${pos.x + radiusMm * 2.1}, ${pos.y - radiusMm * 1.9})`}
-              role="button"
-              tabIndex={0}
-              aria-label={`후보 ${index + 1}: ${target.description}`}
-              onPointerDown={(event) => event.stopPropagation()}
-              onClick={(event) => {
-                event.stopPropagation();
-                onPickCandidate?.(target);
-              }}
-            >
-              <circle cx={0} cy={0} r={radiusMm * 1.9} className="cad-lasso-badge-bg" />
-              <text
-                x={0}
-                y={radiusMm * 0.65}
-                textAnchor="middle"
-                fontSize={radiusMm * 2.3}
-                className="cad-lasso-badge-text"
+            {showNumbers && (
+              <g
+                className="cad-lasso-badge"
+                transform={`translate(${pos.x + radiusMm * 2.1}, ${pos.y - radiusMm * 1.9})`}
+                role="button"
+                tabIndex={0}
+                aria-label={`후보 ${index + 1}: ${target.description}`}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onPickCandidate?.(target);
+                }}
               >
-                {badgeLabel}
-              </text>
-            </g>
+                <circle cx={0} cy={0} r={radiusMm * 1.9} className="cad-lasso-badge-bg" />
+                <text
+                  x={0}
+                  y={radiusMm * 0.65}
+                  textAnchor="middle"
+                  fontSize={radiusMm * 2.3}
+                  className="cad-lasso-badge-text"
+                >
+                  {badgeLabel}
+                </text>
+              </g>
+            )}
           </g>
         );
       })}
