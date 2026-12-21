@@ -111,4 +111,45 @@ describe('buildAssistContext', () => {
       expect(previewText).not.toContain(String(dim.value));
     }
   });
+
+  it('annotates each candidate point with its outward X direction sign relative to piece centerline without leaking values', () => {
+    const doc = loadSkirtWithSecretNumbers();
+    const evaluated = evaluateDocument(doc);
+    const frontPiece = doc.pieces[0]!;
+    const frontHip = doc.points.find(p => p.pieceId === frontPiece.id && p.x.kind === 'formula')!;
+    const resolved = evaluated.points.get(frontHip.id)!;
+    const selection = selectInLasso(
+      doc,
+      evaluated,
+      circlePath(resolved.x.value + frontPiece.placement.x, resolved.y.value + frontPiece.placement.y, 15),
+    );
+
+    const ctx = buildAssistContext(doc, evaluated, selection, '여기 5 mm 바깥으로', []);
+    const hipTarget = ctx.targets.find(t => t.id === frontHip.id);
+    expect(hipTarget?.description).toContain('바깥 = X+');
+
+    // Mirror a piece across X so side point lies to the left of centerline -> outward must be X-.
+    const mirrored = structuredClone(doc);
+    const centerX = 300;
+    for (const pt of mirrored.points) {
+      if (pt.pieceId !== frontPiece.id) continue;
+      if (pt.x.kind === 'free') pt.x = { kind: 'free', value: centerX - pt.x.value };
+      else pt.x = { ...pt.x, expression: `${centerX} - (${pt.x.expression})` };
+    }
+    const mirroredEval = evaluateDocument(mirrored);
+    const mirroredHip = mirroredEval.points.get(frontHip.id)!;
+    const mirroredSelection = selectInLasso(
+      mirrored,
+      mirroredEval,
+      circlePath(mirroredHip.x.value + frontPiece.placement.x, mirroredHip.y.value + frontPiece.placement.y, 15),
+    );
+    const mirroredCtx = buildAssistContext(mirrored, mirroredEval, mirroredSelection, '5 mm 바깥으로', []);
+    const mirroredTarget = mirroredCtx.targets.find(t => t.id === frontHip.id);
+    expect(mirroredTarget?.description).toContain('바깥 = X-');
+
+    const serialized = JSON.stringify(mirroredCtx);
+    for (const dim of mirrored.dimensions) {
+      expect(serialized).not.toContain(String(dim.value));
+    }
+  });
 });

@@ -1,9 +1,10 @@
-import type {
-  Dimension,
-  EvaluatedDocument,
-  Id,
-  PatternDocument,
-  PatternPoint,
+import {
+  SegmentRole,
+  type Dimension,
+  type EvaluatedDocument,
+  type Id,
+  type PatternDocument,
+  type PatternPoint,
 } from '../../model/document';
 import { collectNames, parseFormula } from '../formula';
 import {
@@ -20,6 +21,7 @@ import {
 } from './types';
 
 const MAX_REFERENCES = 40;
+const CENTER_EPS = 1e-3;
 
 function collectExpressionNames(document: PatternDocument, expression: string): Set<string> {
   const varsByName = new Map(document.variables.map(v => [v.name, v.expression]));
@@ -51,18 +53,85 @@ function relatedDimensions(document: PatternDocument, point: PatternPoint): Dime
   return document.dimensions.filter(d => names.has(d.name));
 }
 
+function pieceCenterlineX(
+  document: PatternDocument,
+  evaluated: EvaluatedDocument,
+  pieceId: Id,
+  bounds: PieceBounds | undefined,
+): number | undefined {
+  const piece = document.pieces.find(p => p.id === pieceId);
+  const centerSeg =
+    (piece?.centerlineSegmentId
+      ? document.segments.find(s => s.id === piece.centerlineSegmentId)
+      : undefined) ??
+    document.segments.find(s => s.pieceId === pieceId && s.role === SegmentRole.Centerline);
+
+  if (centerSeg) {
+    const xs: number[] = [];
+    for (const pid of centerSeg.pointIds) {
+      const resolved = evaluated.points.get(pid);
+      if (resolved) xs.push(resolved.x.value);
+    }
+    if (xs.length > 0) {
+      return xs.reduce((sum, x) => sum + x, 0) / xs.length;
+    }
+  }
+
+  return bounds ? (bounds.minX + bounds.maxX) / 2 : undefined;
+}
+
+/**
+ * Outward direction sign along X relative to the piece centerline (PRD §7.3).
+ * Emits only a direction sign (X+/X-), never coordinates or dimension values.
+ */
+function outwardDirectionTag(
+  document: PatternDocument,
+  evaluated: EvaluatedDocument,
+  point: PatternPoint,
+  boundsMap: ReadonlyMap<Id, PieceBounds>,
+): string | undefined {
+  const resolved = evaluated.points.get(point.id);
+  if (!resolved) return undefined;
+  const bounds = boundsMap.get(point.pieceId);
+  const centerX = pieceCenterlineX(document, evaluated, point.pieceId, bounds);
+  if (centerX === undefined) return undefined;
+
+  const dx = resolved.x.value - centerX;
+  if (dx > CENTER_EPS) return '바깥 = X+';
+  if (dx < -CENTER_EPS) return '바깥 = X-';
+
+  if (bounds) {
+    const rightSpan = bounds.maxX - centerX;
+    const leftSpan = centerX - bounds.minX;
+    if (rightSpan > leftSpan + CENTER_EPS) return '중심선 위 · 바깥 = X+';
+    if (leftSpan > rightSpan + CENTER_EPS) return '중심선 위 · 바깥 = X-';
+  }
+  return undefined;
+}
+
 function enrichTargetElement(
   document: PatternDocument,
+  evaluated: EvaluatedDocument,
   element: AssistElement,
+  boundsMap: ReadonlyMap<Id, PieceBounds>,
 ): AssistElement {
   if (element.kind !== AssistElementKind.Point) return { ...element };
   const point = document.points.find(p => p.id === element.id);
   if (!point) return { ...element };
+
+  const extras: string[] = [];
+  const outward = outwardDirectionTag(document, evaluated, point, boundsMap);
+  if (outward) extras.push(outward);
+
   const dims = relatedDimensions(document, point);
-  if (dims.length === 0) return { ...element };
-  // Include dimension names and ids only; never include body measurement values (PRD R17).
-  const suffix = dims.map(d => `${d.label ?? d.name}(${d.id})`).join(', ');
-  return { ...element, description: `${element.description} · 관련 치수: ${suffix}` };
+  if (dims.length > 0) {
+    // Include dimension names and ids only; never include body measurement values (PRD R17).
+    extras.push(`관련 치수: ${dims.map(d => `${d.label ?? d.name}(${d.id})`).join(', ')}`);
+  }
+
+  return extras.length > 0
+    ? { ...element, description: `${element.description} · ${extras.join(' · ')}` }
+    : { ...element };
 }
 
 function collectReferences(
@@ -109,8 +178,8 @@ function collectReferences(
 }
 
 /**
- * Task 26: describe targets (inside the circle) and nearby references (outside) for the model.
- * Must not include dimension values (PRD R17).
+ * Task 26 & 33: describe targets (inside the circle) and nearby references (outside) for the model.
+ * Adds outward X sign per candidate point; must not include dimension values (PRD R17, §7.3).
  */
 export function buildAssistContext(
   document: PatternDocument,
@@ -120,7 +189,7 @@ export function buildAssistContext(
   clarifications: AssistContext['clarifications'],
 ): AssistContext {
   const boundsMap = buildPieceBoundsMap(document, evaluated);
-  const targets = selection.targets.map(el => enrichTargetElement(document, el));
+  const targets = selection.targets.map(el => enrichTargetElement(document, evaluated, el, boundsMap));
   const targetIds = new Set(targets.map(t => t.id));
   const references = collectReferences(document, evaluated, selection, targetIds, boundsMap);
 

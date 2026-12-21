@@ -1,32 +1,22 @@
-import {
-  APIConnectionError,
-  APIConnectionTimeoutError,
-  APIError,
-  APIUserAbortError,
-  AuthenticationError,
-  CredentialsError,
-  GatewayTimeoutError,
-  InternalServerError,
-  OverloadedError,
-  PermissionDeniedError,
-  RateLimitError,
-  RequestTimeoutError,
-  ServiceUnavailableError,
-} from '@anthropic-ai/sdk/core/error';
-import type {
-  BetaMessage,
-  BetaMessageParam,
-  MessageCreateParamsNonStreaming,
-} from '@anthropic-ai/sdk/resources/beta/messages/messages';
+import type { AssistCommand, AssistContext, AssistReply } from '../core/assist/types';
 
-import type { AssistContext, AssistReply } from '../core/assist/types';
-import { ASSIST_TOOLS, MAX_CLARIFICATIONS, parseAssistMessage } from './tools';
+export const DEFAULT_BRIDGE_URL = 'http://127.0.0.1:8787' as const;
+const MAX_CLARIFICATIONS = 2;
 
-export const DEFAULT_ASSIST_MODEL = 'claude-opus-5-5' as const;
-export const SERVER_SIDE_FALLBACK_BETA = 'server-side-fallback-2026-07-01' as const;
-const DEFAULT_MAX_TOKENS = 2048;
+export type BridgeAssistErrorCode =
+  | 'no-bridge'
+  | 'auth'
+  | 'timeout'
+  | 'cli-error'
+  | 'invalid-reply';
 
-export type AssistErrorCode = 'no-key' | 'auth' | 'rate-limit' | 'network' | 'refusal' | 'invalid-reply';
+export type AssistErrorCode =
+  | BridgeAssistErrorCode
+  /** @deprecated Legacy v0.2 codes kept only until QA task 35 updates clarification-eval.test.ts. */
+  | 'no-key'
+  | 'rate-limit'
+  | 'network'
+  | 'refusal';
 
 export interface AssistError {
   code: AssistErrorCode;
@@ -36,172 +26,274 @@ export interface AssistError {
 
 export type AssistOutcome = { ok: true; reply: AssistReply } | { ok: false; error: AssistError };
 
-/** Injectable so UI tests and QA use a fake; the real one wraps @anthropic-ai/sdk (task 27). */
+/** Injectable so UI tests and QA use a fake; the real one talks to the local CLI bridge (task 33). */
 export interface AssistClient {
   ask(context: AssistContext, signal?: AbortSignal): Promise<AssistOutcome>;
 }
 
-/** Minimal subset of the Anthropic SDK client used by createClaudeAssistClient. */
-export interface BetaMessagesTransport {
-  beta: {
-    messages: {
-      create(
-        params: MessageCreateParamsNonStreaming,
-        options?: { signal?: AbortSignal },
-      ): Promise<BetaMessage>;
-    };
-  };
+export interface BridgeAssistOptions {
+  /** Base URL of the local bridge, e.g. http://127.0.0.1:8787 */
+  url: string;
+  /** One-time Bearer token printed by `npm run assist-bridge`. */
+  token: string;
+  /** Injectable fetch for deterministic tests without network calls. */
+  fetch?: typeof globalThis.fetch;
 }
 
-export interface ClaudeAssistOptions {
-  apiKey: string;
-  /** Defaults to 'claude-opus-5-5' (PRD §7.3). */
-  model?: string;
-  /** Optional SDK transport for deterministic tests without network calls. */
-  client?: BetaMessagesTransport;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-const ASSIST_SYSTEM_PROMPT = [
-  '당신은 의류 패턴 CAD 편집기의 수정 명령 선택 도우미입니다.',
-  '좌표를 직접 계산하지 말고 제공된 도구만 호출하세요.',
-  '규칙:',
-  '1. 수정 대상(targets)에 포함된 요소만 변경할 수 있습니다. 참조 요소(references)는 읽기 전용 참조(예: referenceSegmentId)로만 사용하세요.',
-  '2. X축은 오른쪽이 양수(+), Y축은 아래쪽이 양수(+)입니다. 단위는 mm입니다.',
-  '3. 대상 점이나 이동량 등 요청이 애매하면 ask_clarification 도구로 짧게 한국어로 되묻고 선택지를 제시하세요.',
-  '4. 잠긴 축 이동, 선에 연결된 점 삭제, 영역 밖 요소 수정 등 불가능한 요청은 cannot_do 도구로 이유를 한국어로 안내하세요.',
-  '5. 수정 도구를 호출할 때 간단한 한국어 요약을 한 줄 텍스트로 함께 남길 수 있습니다.',
-].join('\n');
-
-function formatElementList(items: AssistContext['targets']): string {
-  if (items.length === 0) return '(없음)';
-  return items.map(el => `- [${el.kind}] id=${el.id} (조각=${el.pieceId}): ${el.description}`).join('\n');
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
 }
 
-function buildMessages(context: AssistContext): BetaMessageParam[] {
-  const initialLines = [
-    `사용자 요청: ${context.request}`,
-    '',
-    '수정 대상(동그라미 안, 변경 가능):',
-    formatElementList(context.targets),
-    '',
-    '참조 요소(동그라미 밖, 참조 전용):',
-    formatElementList(context.references),
-  ];
+function isAxis(value: unknown): value is 'x' | 'y' {
+  return value === 'x' || value === 'y';
+}
 
-  const messages: BetaMessageParam[] = [{ role: 'user', content: initialLines.join('\n') }];
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
 
-  for (const turn of context.clarifications) {
-    messages.push({ role: 'assistant', content: turn.question });
-    messages.push({ role: 'user', content: turn.answer });
+function parseCommand(raw: unknown): AssistCommand | null {
+  if (!isRecord(raw) || typeof raw.type !== 'string') return null;
+
+  switch (raw.type) {
+    case 'offset_point':
+      return isNonEmptyString(raw.pointId) && isAxis(raw.axis) && isFiniteNumber(raw.deltaMm)
+        ? { type: 'offset_point', pointId: raw.pointId, axis: raw.axis, deltaMm: raw.deltaMm }
+        : null;
+    case 'reset_offset':
+      return isNonEmptyString(raw.pointId) && isAxis(raw.axis)
+        ? { type: 'reset_offset', pointId: raw.pointId, axis: raw.axis }
+        : null;
+    case 'move_free_point':
+      return isNonEmptyString(raw.pointId) && isFiniteNumber(raw.dxMm) && isFiniteNumber(raw.dyMm)
+        ? { type: 'move_free_point', pointId: raw.pointId, dxMm: raw.dxMm, dyMm: raw.dyMm }
+        : null;
+    case 'set_dimension':
+      return isNonEmptyString(raw.dimensionId) && isFiniteNumber(raw.valueMm)
+        ? { type: 'set_dimension', dimensionId: raw.dimensionId, valueMm: raw.valueMm }
+        : null;
+    case 'lock_axis':
+      return isNonEmptyString(raw.pointId) && isAxis(raw.axis) && typeof raw.locked === 'boolean'
+        ? { type: 'lock_axis', pointId: raw.pointId, axis: raw.axis, locked: raw.locked }
+        : null;
+    case 'match_segment_length':
+      return isNonEmptyString(raw.segmentId) &&
+        isNonEmptyString(raw.referenceSegmentId) &&
+        isNonEmptyString(raw.pointId) &&
+        isAxis(raw.axis)
+        ? {
+            type: 'match_segment_length',
+            segmentId: raw.segmentId,
+            referenceSegmentId: raw.referenceSegmentId,
+            pointId: raw.pointId,
+            axis: raw.axis,
+          }
+        : null;
+    default:
+      return null;
+  }
+}
+
+function parseReply(raw: unknown, clarificationCount: number): AssistReply | null {
+  if (!isRecord(raw) || typeof raw.kind !== 'string') return null;
+
+  if (raw.kind === 'cannot') {
+    return isNonEmptyString(raw.reason) ? { kind: 'cannot', reason: raw.reason.trim() } : null;
   }
 
-  if (context.clarifications.length >= MAX_CLARIFICATIONS) {
-    const last = messages.at(-1)!;
-    last.content = `${String(last.content)}\n\n(안내: 추가 질문 횟수 한도에 도달했습니다. ask_clarification 대신 수정 도구를 고르거나 cannot_do를 호출하세요.)`;
+  if (raw.kind === 'question') {
+    if (!isNonEmptyString(raw.question) || !Array.isArray(raw.options)) return null;
+    const options: { label: string; elementId?: string }[] = [];
+    for (const item of raw.options) {
+      if (!isRecord(item) || !isNonEmptyString(item.label)) return null;
+      if (item.elementId !== undefined && item.elementId !== null && typeof item.elementId !== 'string') {
+        return null;
+      }
+      const elementId = isNonEmptyString(item.elementId) ? item.elementId.trim() : undefined;
+      options.push(elementId ? { label: item.label.trim(), elementId } : { label: item.label.trim() });
+    }
+    if (options.length === 0) return null;
+    if (clarificationCount >= MAX_CLARIFICATIONS) {
+      return {
+        kind: 'cannot',
+        reason: '질문 횟수(최대 2회)를 초과했습니다. 도면에서 수정할 점이나 선을 직접 선택해 주세요.',
+      };
+    }
+    return { kind: 'question', question: raw.question.trim(), options };
   }
 
-  return messages;
+  if (raw.kind === 'commands') {
+    if (!Array.isArray(raw.commands) || raw.commands.length === 0 || !isNonEmptyString(raw.summary)) {
+      return null;
+    }
+    const commands: AssistCommand[] = [];
+    for (const item of raw.commands) {
+      const cmd = parseCommand(item);
+      if (!cmd) return null;
+      commands.push(cmd);
+    }
+    return { kind: 'commands', commands, summary: raw.summary.trim() };
+  }
+
+  return null;
 }
 
-/** Builds the exact non-streaming Beta Messages request payload sent to Claude. */
-export function buildAssistRequestParams(
-  context: AssistContext,
-  model: string = DEFAULT_ASSIST_MODEL,
-): MessageCreateParamsNonStreaming {
+function mapBridgeError(status: number, body: unknown): AssistError {
+  if (isRecord(body) && isRecord(body.error) && typeof body.error.code === 'string') {
+    const msg = isNonEmptyString(body.error.message)
+      ? body.error.message.trim()
+      : '브리지 요청 처리에 실패했습니다.';
+    switch (body.error.code) {
+      case 'auth':
+        return { code: 'auth', message: msg };
+      case 'timeout':
+        return { code: 'timeout', message: msg };
+      case 'cli-error':
+        return { code: 'cli-error', message: msg };
+      case 'invalid-reply':
+      case 'bad-request':
+        return { code: 'invalid-reply', message: msg };
+    }
+  }
+  if (status === 401 || status === 403) {
+    return { code: 'auth', message: '브리지 토큰이 올바르지 않거나 허용되지 않은 출처입니다.' };
+  }
+  if (status === 504) {
+    return { code: 'timeout', message: '응답 시간이 초과되었습니다.' };
+  }
+  if (status >= 500) {
+    return { code: 'cli-error', message: '로컬 브리지에서 Claude CLI 실행에 실패했습니다.' };
+  }
+  return { code: 'invalid-reply', message: '브리지 응답을 해석할 수 없습니다.' };
+}
+
+function errorName(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null || !('name' in error)) return undefined;
+  const name = (error as { name: unknown }).name;
+  return typeof name === 'string' ? name : undefined;
+}
+
+function mapFetchException(error: unknown, signal?: AbortSignal): AssistError {
+  const name = errorName(error);
+  if (signal?.aborted || name === 'AbortError' || name === 'TimeoutError') {
+    return { code: 'timeout', message: '요청 시간이 초과되었거나 취소되었습니다.' };
+  }
   return {
-    model,
-    max_tokens: DEFAULT_MAX_TOKENS,
-    betas: [SERVER_SIDE_FALLBACK_BETA],
-    fallbacks: 'default',
-    thinking: { type: 'adaptive' },
-    output_config: { effort: 'low' },
-    tool_choice: { type: 'auto' },
-    system: ASSIST_SYSTEM_PROMPT,
-    tools: ASSIST_TOOLS,
-    messages: buildMessages(context),
+    code: 'no-bridge',
+    message: '로컬 브리지에 연결할 수 없습니다. npm run assist-bridge 실행 상태를 확인하세요.',
   };
 }
 
-function mapSdkError(error: unknown): AssistError {
-  if (
-    error instanceof AuthenticationError ||
-    error instanceof PermissionDeniedError ||
-    error instanceof CredentialsError
-  ) {
-    return { code: 'auth', message: 'API 키가 올바르지 않거나 권한이 없습니다.' };
-  }
-  if (error instanceof RateLimitError) {
-    return { code: 'rate-limit', message: '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.' };
-  }
-  if (
-    error instanceof APIConnectionError ||
-    error instanceof APIConnectionTimeoutError ||
-    error instanceof APIUserAbortError ||
-    error instanceof RequestTimeoutError ||
-    error instanceof OverloadedError ||
-    error instanceof ServiceUnavailableError ||
-    error instanceof GatewayTimeoutError ||
-    error instanceof InternalServerError
-  ) {
-    return { code: 'network', message: '네트워크 연결 또는 서버 응답에 실패했습니다.' };
-  }
-  if (error instanceof APIError) {
-    if (error.status === 401 || error.status === 403) {
-      return { code: 'auth', message: 'API 키가 올바르지 않거나 권한이 없습니다.' };
-    }
-    if (error.status === 429) {
-      return { code: 'rate-limit', message: '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.' };
-    }
-    if (error.status !== undefined && error.status >= 500) {
-      return { code: 'network', message: '서버 응답 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.' };
-    }
-    return { code: 'invalid-reply', message: '요청을 처리하지 못했습니다. 다시 시도해 주세요.' };
-  }
-  return { code: 'network', message: '네트워크 오류가 발생했습니다. 연결을 확인해 주세요.' };
+function normalizeOptions(options: BridgeAssistOptions) {
+  return {
+    baseUrl: options.url.trim().replace(/\/+$/, ''),
+    token: options.token.trim(),
+    fetchFn: options.fetch ?? globalThis.fetch,
+  };
 }
 
-/** Task 27: real client. Browser-only, the user's own key, no server. */
-export function createClaudeAssistClient(options: ClaudeAssistOptions): AssistClient {
-  const apiKey = options.apiKey.trim();
-  const model = options.model ?? DEFAULT_ASSIST_MODEL;
-  let cachedTransport: BetaMessagesTransport | undefined = options.client;
-
-  async function resolveTransport(): Promise<BetaMessagesTransport> {
-    if (cachedTransport) return cachedTransport;
-    const { default: Anthropic } = await import('@anthropic-ai/sdk');
-    const sdk: BetaMessagesTransport = new Anthropic({
-      apiKey,
-      dangerouslyAllowBrowser: true,
-    });
-    cachedTransport = sdk;
-    return sdk;
-  }
+/** Task 33: browser client talking to the local Claude Code CLI bridge over fetch. */
+export function createBridgeAssistClient(options: BridgeAssistOptions): AssistClient {
+  const { baseUrl, token, fetchFn } = normalizeOptions(options);
 
   return {
     async ask(context: AssistContext, signal?: AbortSignal): Promise<AssistOutcome> {
-      if (!apiKey) {
+      if (!baseUrl || !token) {
         return {
           ok: false,
-          error: { code: 'no-key', message: 'Claude API 키가 설정되지 않았습니다.' },
+          error: { code: 'no-bridge', message: '로컬 브리지 주소와 토큰을 설정해 주세요.' },
         };
       }
 
+      let response: Response;
       try {
-        const transport = await resolveTransport();
-        const params = buildAssistRequestParams(context, model);
-        const message = await transport.beta.messages.create(
-          params,
-          signal ? { signal } : undefined,
-        );
-        return parseAssistMessage(message, context.clarifications.length);
+        response = await fetchFn(`${baseUrl}/assist`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: describeAssistRequest(context),
+          signal,
+        });
       } catch (error) {
-        return { ok: false, error: mapSdkError(error) };
+        return { ok: false, error: mapFetchException(error, signal) };
       }
+
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch {
+        return { ok: false, error: mapBridgeError(response.status, null) };
+      }
+
+      if (!response.ok || !isRecord(payload) || payload.ok !== true) {
+        return { ok: false, error: mapBridgeError(response.status, payload) };
+      }
+
+      const reply = parseReply(payload.reply, context.clarifications.length);
+      if (!reply) {
+        return {
+          ok: false,
+          error: { code: 'invalid-reply', message: '브리지 응답 형식이 올바르지 않습니다.' },
+        };
+      }
+      return { ok: true, reply };
     },
   };
 }
 
-/** Task 27: request body exactly as it would be sent, for "전송 내용 보기" (PRD R17). */
+/** Checks GET /health on the local bridge with the configured Bearer token. */
+export async function checkBridgeHealth(
+  options: BridgeAssistOptions,
+  signal?: AbortSignal,
+): Promise<{ ok: true } | { ok: false; error: AssistError }> {
+  const { baseUrl, token, fetchFn } = normalizeOptions(options);
+  if (!baseUrl || !token) {
+    return {
+      ok: false,
+      error: { code: 'no-bridge', message: '로컬 브리지 주소와 토큰을 설정해 주세요.' },
+    };
+  }
+
+  let response: Response;
+  try {
+    response = await fetchFn(`${baseUrl}/health`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+      signal,
+    });
+  } catch (error) {
+    return { ok: false, error: mapFetchException(error, signal) };
+  }
+
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    // Handled below via status code.
+  }
+
+  if (response.ok && isRecord(payload) && payload.ok === true) {
+    return { ok: true };
+  }
+  return { ok: false, error: mapBridgeError(response.status, payload) };
+}
+
+/** Request body exactly as sent to POST /assist on the local bridge ("전송 내용 보기", PRD R17). */
 export function describeAssistRequest(context: AssistContext): string {
-  return JSON.stringify(buildAssistRequestParams(context), null, 2);
+  return JSON.stringify({ context }, null, 2);
+}
+
+/**
+ * @deprecated Legacy v0.2 shim kept only until UI task 34 migrates coreAdapter.ts
+ * to createBridgeAssistClient. Contains no SDK dependency.
+ */
+export function createClaudeAssistClient(options: { apiKey: string; model?: string }): AssistClient {
+  void options;
+  return createBridgeAssistClient({ url: '', token: '' });
 }

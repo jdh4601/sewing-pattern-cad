@@ -31,3 +31,10 @@ Per the integrator decision for Task 23 (`DOCUMENT_VERSION = 2`, `annotations` k
 ## Task 27 (`@anthropic-ai/sdk` transitive deps in worktree `node_modules`)
 
 In this worktree, `node_modules/@anthropic-ai/sdk` (1.23.0) is present without its transitive dependencies from `package-lock.json` (`@opentelemetry/api`, `standardwebhooks`, `json-schema-to-ts`). `src/ai/assistClient.ts` imports error classes from `@anthropic-ai/sdk/core/error` and lazy-imports `@anthropic-ai/sdk` when constructing a real browser client (which also avoids bundling the SDK on initial load when AI Assist is off). Please ensure `npm ci` has been run on `main` before UI imports `createClaudeAssistClient` into the app bundle.
+
+## Tasks 32–33 (local CLI bridge & browser client migration)
+
+- `bridge/server.ts` exports `startBridge(options?)`, `createBridgeHandler(options?)`, `DEFAULT_BRIDGE_HOST`, `DEFAULT_BRIDGE_PORT`, `DEFAULT_TIMEOUT_MS`, `MAX_BODY_BYTES`, and `DEFAULT_ALLOWED_ORIGINS`. Runs directly with `node bridge/server.ts` (erasable TS, Node built-ins only).
+- `src/ai/assistClient.ts` now exports `createBridgeAssistClient({ url, token, fetch? })`, `checkBridgeHealth({ url, token, fetch? })`, `DEFAULT_BRIDGE_URL`, `BridgeAssistErrorCode`, and `describeAssistRequest(context)` with zero `@anthropic-ai/sdk` usage (`src/ai/tools.ts` deleted).
+- `src/core/assist/example.ts` exports `exampleRequestFor(selection, doc)` for Task 34's bubble hint.
+- Temporary compatibility kept without touching UI/QA-owned files: `createClaudeAssistClient` (no-SDK deprecated shim) and legacy v0.2 union members on `AssistErrorCode` (`'no-key' | 'rate-limit' | 'network' | 'refusal'`) remain so `src/ui/coreAdapter.ts` (UI Task 34) and `tests/acceptance/assist/clarification-eval.test.ts` (QA Task 35) continue compiling. Please remove them in Task 36 once Tasks 34 and 35 are merged.
