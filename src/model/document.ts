@@ -123,6 +123,30 @@ export interface PatternDocument {
   points: PatternPoint[];
   segments: Segment[];
   pieces: Piece[];
+  /**
+   * Area-select notes (PRD R16). Optional while the file format is version 1;
+   * task 23 makes it required and bumps DOCUMENT_VERSION to 2 with a v1 → v2 migration.
+   */
+  annotations?: Annotation[];
+}
+
+/* ---------- Area-select notes (PRD §7) ---------- */
+
+export const AnnotationStatus = { Open: 'open', Resolved: 'resolved' } as const;
+export type AnnotationStatus = (typeof AnnotationStatus)[keyof typeof AnnotationStatus];
+
+/** A yellow circle drawn on the sheet plus the request typed into its bubble. */
+export interface Annotation {
+  id: Id;
+  /** Closed freehand path in sheet mm (placement applied), as drawn. */
+  path: Vec2[];
+  /** The user's request, verbatim. */
+  text: string;
+  /** ISO 8601 timestamp. */
+  createdAt: string;
+  status: AnnotationStatus;
+  /** Element ids that were inside the circle when the note was made. */
+  targetIds: Id[];
 }
 
 /* ---------- Evaluation results (computed, never saved) ---------- */

@@ -11,12 +11,13 @@ Several agents work in parallel, each in its own git worktree and branch. **Only
 | Role | Branch | Owns |
 |---|---|---|
 | Integrator (Claude) | `main` | `src/model/`, `src/main.tsx`, configs, `package.json`, `AGENTS.md`, `PLAN.md`, `PRD.md` |
-| Dev (GPT Astra) | `agent/dev` | `src/core/**` (pure TS, no React, no DOM) incl. colocated `*.test.ts` |
+| Dev (GPT Astra → Claude Sonnet) | `agent/dev` | `src/core/**` (pure TS, no React, no DOM) and `src/ai/**` (Claude API client) incl. colocated `*.test.ts` |
 | UI (Gemini 4 Neon) | `agent/ui` | `src/App.tsx`, `src/components/**`, `src/ui/**` (React, state, hooks, styles) incl. colocated tests |
-| QA (Sol) | `agent/qa` | `tests/**`, `fixtures/**`, `docs/checks/**` |
+| QA (Sol → Claude Sonnet) | `agent/qa` | `tests/**`, `fixtures/**`, `docs/checks/**` |
 
 - Need a change in a file you do not own (types in `src/model/document.ts`, a new dependency, a core function signature)? Append a request to `docs/contract-requests/<your-role>.md` in your branch, explain why, and continue with a local workaround. The integrator decides and merges.
 - `src/core/*.ts` stubs throw `NotImplementedError`. Their exported signatures are the contract: Dev implements them; UI and QA code against them. Dev may add new exports; changing an existing signature needs a contract request.
+- Task 23 only: Dev may set `DOCUMENT_VERSION = 2` and make `annotations` required in `src/model/document.ts`, together with the v1 → v2 migration.
 - `reference/` is not in git. The original C++ sources are in the main checkout under `reference/FT&CP1_PatternCAD/` (from an agent worktree: `../../pattern-cad/reference/FT&CP1_PatternCAD/`, read-only).
 
 ## Workflow
