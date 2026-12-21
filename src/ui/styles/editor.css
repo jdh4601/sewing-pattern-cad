@@ -668,3 +668,65 @@ body,
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
 }
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.toolbar-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+}
+
+.toolbar-label {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.toolbar-coord-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.toolbar-coord-input {
+  width: 54px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cad-draft-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.cad-snap-ring {
+  fill: rgba(29, 92, 140, 0.14);
+  stroke: var(--accent);
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+
+.cad-snap-text {
+  fill: var(--accent);
+  font-size: 8px;
+  font-weight: 700;
+}

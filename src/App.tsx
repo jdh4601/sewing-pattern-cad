@@ -4,10 +4,21 @@ import { Board } from './components/Board';
 import { Download } from './components/Download';
 import { Fields } from './components/Fields';
 import { Inspector } from './components/Inspector';
+import { Toolbar } from './components/Toolbar';
 import { createSquareDocument } from './model/samples';
 import { createSkirtPracticeDocument } from './ui/fixtures/skirtFixture';
 import { createInitialState, editorReducer } from './ui/state/reducer';
+import { ToolKind } from './ui/state/types';
 import './ui/styles/editor.css';
+
+const TOOL_LABELS: Record<ToolKind, string> = {
+  [ToolKind.Select]: '선택 (드래그로 점 이동)',
+  [ToolKind.Point]: '점 찍기',
+  [ToolKind.Line]: '직선 그리기',
+  [ToolKind.Spline]: '곡선 그리기',
+  [ToolKind.MovePiece]: '조각 이동',
+  [ToolKind.Measure]: '두 선 길이 비교',
+};
 
 export function App() {
   const [state, dispatch] = useReducer(editorReducer, undefined, () => createInitialState());
@@ -27,6 +38,13 @@ export function App() {
           )}
         </div>
         <div className="topbar-brand">
+          <button
+            type="button"
+            className="btn"
+            onClick={() => dispatch({ type: 'NEW_BLANK_DOCUMENT' })}
+          >
+            빈 도면
+          </button>
           <button
             type="button"
             className="btn"
@@ -72,6 +90,21 @@ export function App() {
         </aside>
 
         <main className="workspace-center">
+          <Toolbar
+            tool={state.tool}
+            unit={state.document.displayUnit}
+            snapSettings={state.snapSettings}
+            connectMode={state.connectMode}
+            draftPointCount={state.draftPointIds.length}
+            onSelectTool={(tool) => dispatch({ type: 'SET_TOOL', tool })}
+            onUpdateSnap={(patch) => dispatch({ type: 'UPDATE_SNAP_SETTINGS', patch })}
+            onChangeConnectMode={(mode) => dispatch({ type: 'SET_CONNECT_MODE', mode })}
+            onPlaceNumericPoint={(xMm, yMm) =>
+              dispatch({ type: 'PLACE_NUMERIC_POINT', xMm, yMm })
+            }
+            onFinishDraft={() => dispatch({ type: 'FINISH_DRAFT_SEGMENT' })}
+            onCancelDraft={() => dispatch({ type: 'CANCEL_DRAFT_SEGMENT' })}
+          />
           <Board
             document={state.document}
             evaluated={state.evaluated}
@@ -79,10 +112,19 @@ export function App() {
             dragGhostEvaluated={state.dragGhostEvaluated}
             viewport={state.viewport}
             selection={state.selection}
+            tool={state.tool}
+            snapSettings={state.snapSettings}
+            connectMode={state.connectMode}
+            activeSnap={state.activeSnap}
+            draftPointIds={state.draftPointIds}
             showGuides={state.showGuides}
             pointerDoc={state.pointerDoc}
             onSelect={(selection) => dispatch({ type: 'SELECT', selection })}
             onPointerMoveDoc={(point) => dispatch({ type: 'SET_POINTER', point })}
+            onActiveSnapChange={(snap) => dispatch({ type: 'SET_ACTIVE_SNAP', snap })}
+            onDraftAddPoint={(docPoint, existingPointId) =>
+              dispatch({ type: 'DRAFT_ADD_POINT', docPoint, existingPointId })
+            }
             onViewportChange={(viewport) => dispatch({ type: 'SET_VIEWPORT', viewport })}
             onBeginDrag={() => dispatch({ type: 'BEGIN_DRAG_PREVIEW' })}
             onPreviewDocument={(document) => dispatch({ type: 'PREVIEW_DOCUMENT', document })}
@@ -115,9 +157,17 @@ export function App() {
         <div className="statusbar-group">
           <span>{pointerText}</span>
           <span>단위: {state.document.displayUnit}</span>
+          <span>
+            스냅:{' '}
+            {state.activeSnap
+              ? state.activeSnap.label
+              : state.snapSettings.endpoint || state.snapSettings.midpoint || state.snapSettings.grid
+                ? '대기 중'
+                : '꺼짐'}
+          </span>
         </div>
         <div className="statusbar-group">
-          <span>도구: 선택</span>
+          <span>도구: {TOOL_LABELS[state.tool]}</span>
         </div>
       </footer>
     </div>

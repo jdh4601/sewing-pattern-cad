@@ -8,7 +8,17 @@ import type {
   Variable,
   Vec2,
 } from '../../model/document';
+import type { SnapTarget } from '../coreAdapter';
 import type { Viewport } from '../viewport';
+
+export type ConnectMode = 'connect' | 'align';
+
+export interface SnapSettings {
+  endpoint: boolean;
+  midpoint: boolean;
+  grid: boolean;
+  gridStepMm: number;
+}
 
 export const ToolKind = {
   Select: 'select',
@@ -45,6 +55,11 @@ export interface EditorState {
   activePieceId: Id | null;
   viewport: Viewport;
   tool: ToolKind;
+  snapSettings: SnapSettings;
+  connectMode: ConnectMode;
+  activeSnap: SnapTarget | null;
+  /** Point IDs accumulated while drawing a line or spline. */
+  draftPointIds: Id[];
   pointerDoc: Vec2 | null;
   showGuides: boolean;
   saveStatus: SaveStatus;
@@ -52,10 +67,18 @@ export interface EditorState {
 
 export type EditorAction =
   | { type: 'LOAD_DOCUMENT'; document: PatternDocument }
+  | { type: 'NEW_BLANK_DOCUMENT' }
   | { type: 'SELECT'; selection: Selection }
   | { type: 'SET_ACTIVE_PIECE'; pieceId: Id | null }
   | { type: 'SET_VIEWPORT'; viewport: Viewport }
   | { type: 'SET_TOOL'; tool: ToolKind }
+  | { type: 'UPDATE_SNAP_SETTINGS'; patch: Partial<SnapSettings> }
+  | { type: 'SET_CONNECT_MODE'; mode: ConnectMode }
+  | { type: 'SET_ACTIVE_SNAP'; snap: SnapTarget | null }
+  | { type: 'PLACE_NUMERIC_POINT'; xMm: number; yMm: number }
+  | { type: 'DRAFT_ADD_POINT'; docPoint: Vec2; existingPointId?: Id }
+  | { type: 'FINISH_DRAFT_SEGMENT' }
+  | { type: 'CANCEL_DRAFT_SEGMENT' }
   | { type: 'SET_POINTER'; point: Vec2 | null }
   | { type: 'TOGGLE_GUIDES' }
   | { type: 'UPDATE_DIMENSION'; id: Id; patch: Partial<Pick<Dimension, 'name' | 'value'>> }

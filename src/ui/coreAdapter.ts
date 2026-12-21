@@ -28,6 +28,8 @@ import {
   setAxisLockWorkaround,
   setPointCoordinateWorkaround,
 } from './workarounds/pointWorkaround';
+import type { SnapOptions, SnapTarget } from './workarounds/snapWorkaround';
+import { findSnapTargetWorkaround } from './workarounds/snapWorkaround';
 import {
   bezierPointWorkaround,
   curveLengthWorkaround,
@@ -148,6 +150,17 @@ export function writeDxfDoc(
     }
     throw error;
   }
+}
+
+export type { SnapOptions, SnapTarget };
+
+export function findSnapTargetDoc(
+  document: PatternDocument,
+  evaluated: EvaluatedDocument,
+  cursorDoc: Vec2,
+  options: SnapOptions,
+): SnapTarget | null {
+  return findSnapTargetWorkaround(document, evaluated, cursorDoc, options);
 }
 
 export function movePointDoc(

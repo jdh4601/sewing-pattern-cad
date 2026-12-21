@@ -9,11 +9,14 @@ import type {
   Vec2,
 } from '../model/document';
 import { SegmentRole } from '../model/document';
+import type { SnapTarget } from '../ui/coreAdapter';
+import { findSnapTargetDoc } from '../ui/coreAdapter';
 import type { PointDragSession } from '../ui/drag';
 import { applyPointDragDelta, beginPointDrag, finishPointDrag } from '../ui/drag';
 import type { MousePanSession } from '../ui/gestures';
 import { beginMousePan, updateMousePan, viewportFromWheelEvent } from '../ui/gestures';
-import type { Selection } from '../ui/state/types';
+import type { ConnectMode, Selection, SnapSettings } from '../ui/state/types';
+import { ToolKind } from '../ui/state/types';
 import type { Viewport } from '../ui/viewport';
 import {
   computeViewBox,
@@ -32,10 +35,17 @@ interface BoardProps {
   dragGhostEvaluated?: EvaluatedDocument | null;
   viewport: Viewport;
   selection: Selection;
+  tool?: ToolKind;
+  snapSettings?: SnapSettings;
+  connectMode?: ConnectMode;
+  activeSnap?: SnapTarget | null;
+  draftPointIds?: readonly Id[];
   showGuides: boolean;
   pointerDoc: Vec2 | null;
   onSelect: (selection: Selection) => void;
   onPointerMoveDoc: (point: Vec2 | null) => void;
+  onActiveSnapChange?: (snap: SnapTarget | null) => void;
+  onDraftAddPoint?: (docPoint: Vec2, existingPointId?: Id) => void;
   onViewportChange?: (viewport: Viewport) => void;
   onBeginDrag?: () => void;
   onPreviewDocument?: (document: PatternDocument) => void;
@@ -117,10 +127,17 @@ export function Board({
   dragGhostEvaluated = null,
   viewport,
   selection,
+  tool = ToolKind.Select,
+  snapSettings = { endpoint: true, midpoint: true, grid: true, gridStepMm: 10 },
+  connectMode = 'connect',
+  activeSnap = null,
+  draftPointIds = [],
   showGuides,
   pointerDoc,
   onSelect,
   onPointerMoveDoc,
+  onActiveSnapChange,
+  onDraftAddPoint,
   onViewportChange,
   onBeginDrag,
   onPreviewDocument,
@@ -186,11 +203,38 @@ export function Board({
     return screenToDoc({ x: clientX - rect.left, y: clientY - rect.top }, viewport);
   };
 
+  const isDraftingTool =
+    tool === ToolKind.Point || tool === ToolKind.Line || tool === ToolKind.Spline;
+
+  const computeSnap = (rawDoc: Vec2, excludePointId?: Id): SnapTarget | null => {
+    return findSnapTargetDoc(document, activeEval, rawDoc, {
+      radiusMm: 10 / viewport.pxPerMm,
+      gridStepMm: snapSettings.gridStepMm,
+      enableEndpoint: snapSettings.endpoint,
+      enableMidpoint: snapSettings.midpoint,
+      enableGrid: snapSettings.grid,
+      excludePointId,
+    });
+  };
+
   const handlePointPointerDown = (event: React.PointerEvent<SVGGElement>, pointId: Id) => {
     if (event.button !== 0) return;
     event.stopPropagation();
     const docPt = clientToDoc(event.clientX, event.clientY);
     if (!docPt) return;
+    if (isDraftingTool && onDraftAddPoint) {
+      const point = document.points.find((p) => p.id === pointId);
+      const piece = point ? pieceById.get(point.pieceId) : undefined;
+      const resolved = activeEval.points.get(pointId);
+      if (piece && resolved) {
+        onDraftAddPoint(
+          { x: piece.placement.x + resolved.x.value, y: piece.placement.y + resolved.y.value },
+          pointId,
+        );
+      }
+      return;
+    }
+    if (tool !== ToolKind.Select) return;
     onSelect({ kind: 'point', id: pointId });
     dragRef.current = beginPointDrag(document, pointId, docPt);
     onBeginDrag?.();
@@ -200,6 +244,13 @@ export function Board({
     if (event.button === 1 || (event.button === 0 && event.altKey)) {
       event.preventDefault();
       panRef.current = beginMousePan(viewport, { x: event.clientX, y: event.clientY });
+      return;
+    }
+    if (event.button === 0 && isDraftingTool && onDraftAddPoint) {
+      const docPt = clientToDoc(event.clientX, event.clientY);
+      if (!docPt) return;
+      const snap = computeSnap(docPt);
+      onDraftAddPoint(snap ? snap.point : docPt, snap?.targetPointId);
     }
   };
 
@@ -219,8 +270,17 @@ export function Board({
     const docPt = clientToDoc(event.clientX, event.clientY);
     if (!docPt) return;
     onPointerMoveDoc(docPt);
+
+    if (isDraftingTool) {
+      onActiveSnapChange?.(computeSnap(docPt));
+    } else if (activeSnap) {
+      onActiveSnapChange?.(null);
+    }
+
     if (dragRef.current && onPreviewDocument) {
-      onPreviewDocument(applyPointDragDelta(dragRef.current, docPt));
+      const snap = computeSnap(docPt, dragRef.current.pointId);
+      onActiveSnapChange?.(snap);
+      onPreviewDocument(applyPointDragDelta(dragRef.current, snap ? snap.point : docPt));
     }
   };
 
@@ -409,6 +469,51 @@ export function Board({
               />
             );
           })}
+          {draftPointIds.length > 0 && (
+            <g className="cad-draft-preview" aria-hidden="true">
+              {(() => {
+                const pts = draftPointIds
+                  .map((id) => {
+                    const pt = document.points.find((p) => p.id === id);
+                    const piece = pt ? pieceById.get(pt.pieceId) : undefined;
+                    const resolved = activeEval.points.get(id);
+                    if (!piece || !resolved) return null;
+                    return {
+                      x: piece.placement.x + resolved.x.value,
+                      y: piece.placement.y + resolved.y.value,
+                    };
+                  })
+                  .filter((p): p is Vec2 => p !== null);
+                if (pointerDoc) {
+                  pts.push(activeSnap ? activeSnap.point : pointerDoc);
+                }
+                if (pts.length < 2) return null;
+                const first = pts[0]!;
+                const d =
+                  `M ${first.x} ${first.y} ` +
+                  pts
+                    .slice(1)
+                    .map((p) => `L ${p.x} ${p.y}`)
+                    .join(' ');
+                return <path d={d} className="cad-draft-line" />;
+              })()}
+            </g>
+          )}
+
+          {activeSnap && (
+            <g
+              className="cad-snap-indicator"
+              transform={`translate(${activeSnap.point.x}, ${activeSnap.point.y})`}
+              aria-hidden="true"
+            >
+              <circle cx={0} cy={0} r={pointRadiusMm * 2.1} className="cad-snap-ring" />
+              <text x={pointRadiusMm * 2.6} y={-pointRadiusMm} className="cad-snap-text">
+                {activeSnap.kind === 'endpoint'
+                  ? `${activeSnap.label} · ${connectMode === 'connect' ? '연결' : '정렬'}`
+                  : activeSnap.label}
+              </text>
+            </g>
+          )}
         </svg>
         {onViewportChange && (
           <div className="zoom-controls" role="group" aria-label="화면 확대 및 이동 제어">
