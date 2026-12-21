@@ -408,4 +408,44 @@ describe('local assist bridge (task 32)', () => {
       else process.env.ASSIST_BRIDGE_CLI = prev;
     }
   });
+
+  it('uses ASSIST_BRIDGE_TIMEOUT_MS env var when positive integer and ignores invalid values', async () => {
+    const slowCli = createFakeCli(`
+      setTimeout(() => process.stdout.write('{}'), 10000);
+    `);
+    const prev = process.env.ASSIST_BRIDGE_TIMEOUT_MS;
+    try {
+      process.env.ASSIST_BRIDGE_TIMEOUT_MS = '120';
+      const bridge = createBridgeHandler({ cliPath: slowCli });
+      const res = await dispatch(bridge, {
+        method: 'POST',
+        path: '/assist',
+        headers: { Authorization: `Bearer ${bridge.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ context: sampleContext }),
+      });
+      expect(res.status).toBe(504);
+      expect(res.json()).toMatchObject({ ok: false, error: { code: 'timeout' } });
+
+      // Non-positive or non-integer values fall back to default (does not immediately time out).
+      const fastCli = createFakeCli(`
+        process.stdout.write(JSON.stringify({
+          structured_output: { kind: 'cannot', reason: '불가' },
+        }));
+      `);
+      for (const bad of ['0', '-50', 'abc', '12.5']) {
+        process.env.ASSIST_BRIDGE_TIMEOUT_MS = bad;
+        const okBridge = createBridgeHandler({ cliPath: fastCli });
+        const okRes = await dispatch(okBridge, {
+          method: 'POST',
+          path: '/assist',
+          headers: { Authorization: `Bearer ${okBridge.token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ context: sampleContext }),
+        });
+        expect(okRes.status).toBe(200);
+      }
+    } finally {
+      if (prev === undefined) delete process.env.ASSIST_BRIDGE_TIMEOUT_MS;
+      else process.env.ASSIST_BRIDGE_TIMEOUT_MS = prev;
+    }
+  });
 });

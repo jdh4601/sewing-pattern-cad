@@ -67,12 +67,20 @@ function parseEnvOrigins(raw: string | undefined): readonly string[] {
   return list.length > 0 ? list : DEFAULT_ALLOWED_ORIGINS;
 }
 
+function parseEnvTimeout(raw: string | undefined): number {
+  if (!raw) return DEFAULT_TIMEOUT_MS;
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return DEFAULT_TIMEOUT_MS;
+  const parsed = Number.parseInt(trimmed, 10);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : DEFAULT_TIMEOUT_MS;
+}
+
 function resolveConfig(options: BridgeOptions = {}): ResolvedBridgeConfig {
   return {
     port: options.port ?? parseEnvPort(process.env.ASSIST_BRIDGE_PORT),
     token: options.token ?? randomBytes(24).toString('base64url'),
     cliPath: options.cliPath ?? process.env.ASSIST_BRIDGE_CLI ?? 'claude',
-    timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    timeoutMs: options.timeoutMs ?? parseEnvTimeout(process.env.ASSIST_BRIDGE_TIMEOUT_MS),
     allowedOrigins: new Set(options.allowedOrigins ?? parseEnvOrigins(process.env.ASSIST_BRIDGE_ORIGINS)),
   };
 }
