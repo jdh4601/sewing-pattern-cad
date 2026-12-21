@@ -1,4 +1,4 @@
-import fontkit from '@pdf-lib/fontkit';
+import { embedSubset } from './pdfFont';
 import {
   PDFDocument, StandardFonts, clip, endPath, rectangle, appendBezierCurve, lineTo, moveTo, popGraphicsState, pushGraphicsState,
   setDashPattern, setLineWidth, stroke, type PDFPage,
@@ -101,9 +101,8 @@ function pageInfo(page: PDFPage, { doc, lettering }: Drawing, width: number, hei
 }
 
 async function fonts(pdf: PDFDocument, bytes?: Uint8Array): Promise<Lettering> {
-  if (!bytes) return { font: await pdf.embedFont(StandardFonts.Helvetica), custom: false };
-  pdf.registerFontkit(fontkit);
-  return { font: await pdf.embedFont(bytes, { subset: true }), custom: true };
+  if (bytes === undefined) return { font: await pdf.embedFont(StandardFonts.Helvetica), custom: false };
+  return { font: await embedSubset(pdf, bytes), custom: true };
 }
 
 function singlePage(pdf: PDFDocument, drawing: Drawing, bounds: Bounds) {
