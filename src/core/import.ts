@@ -1,0 +1,55 @@
+import { DOCUMENT_FORMAT, DOCUMENT_VERSION, type PatternDocument, type Result } from '../model/document';
+
+export interface FileError {
+  code: 'invalid-json' | 'unsupported-version' | 'invalid-document';
+  message: string;
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function coordinate(value: unknown) {
+  if (!record(value)) return false;
+  if (value.kind === 'free') return Number.isFinite(value.value);
+  return value.kind === 'formula' && typeof value.expression === 'string' &&
+    Number.isFinite(value.offset) && typeof value.locked === 'boolean';
+}
+
+function rows(value: unknown, check: (item: Record<string, unknown>) => boolean) {
+  return Array.isArray(value) && value.every((item: unknown) => record(item) &&
+    typeof item.id === 'string' && item.id.length > 0 && check(item));
+}
+
+function shape(d: Record<string, unknown>): d is Record<string, unknown> & PatternDocument {
+  return d.format === DOCUMENT_FORMAT && d.version === DOCUMENT_VERSION &&
+    (d.displayUnit === 'mm' || d.displayUnit === 'cm') &&
+    record(d.meta) && typeof d.meta.title === 'string' && typeof d.meta.practiceOnly === 'boolean' &&
+    typeof d.meta.seamAllowanceIncluded === 'boolean' &&
+    rows(d.dimensions, x => typeof x.name === 'string' && Number.isFinite(x.value)) &&
+    rows(d.variables, x => typeof x.name === 'string' && typeof x.expression === 'string') &&
+    rows(d.points, p => typeof p.pieceId === 'string' && coordinate(p.x) && coordinate(p.y)) &&
+    rows(d.segments, s => typeof s.pieceId === 'string' && (s.kind === 'line' || s.kind === 'spline') &&
+      (s.role === 'guide' || s.role === 'centerline' || s.role === 'outline') &&
+      Array.isArray(s.pointIds) && s.pointIds.every((id: unknown) => typeof id === 'string')) &&
+    rows(d.pieces, p => typeof p.name === 'string' && record(p.placement) &&
+      Number.isFinite(p.placement.x) && Number.isFinite(p.placement.y) &&
+      Array.isArray(p.outline) && p.outline.every((step: unknown) =>
+        record(step) && typeof step.segmentId === 'string' && typeof step.reversed === 'boolean'));
+}
+
+export function loadDocument(json: unknown): Result<PatternDocument, FileError> {
+  let data: unknown;
+  try {
+    data = typeof json === 'string' ? JSON.parse(json) : structuredClone(json);
+  } catch {
+    return { ok: false, error: { code: 'invalid-json', message: '파일을 읽을 수 없습니다.' } };
+  }
+  if (record(data) && data.format === DOCUMENT_FORMAT && data.version !== DOCUMENT_VERSION) {
+    return { ok: false, error: { code: 'unsupported-version', message: '지원하지 않는 파일 버전입니다.' } };
+  }
+  if (!record(data) || !shape(data)) {
+    return { ok: false, error: { code: 'invalid-document', message: '파일 형식이 올바르지 않습니다.' } };
+  }
+  return { ok: true, value: data };
+}
