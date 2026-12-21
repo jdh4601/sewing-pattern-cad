@@ -749,5 +749,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         },
       };
     }
+    case 'REQUEST_FIT':
+      return { ...state, fitRequestId: state.fitRequestId + 1 };
   }
 }
