@@ -1,10 +1,12 @@
 import type {
   Coordinate,
   Dimension,
+  DocumentError,
   EvaluatedDocument,
   FieldRef,
   Id,
   PatternDocument,
+  SegmentRole,
   Variable,
   Vec2,
 } from '../../model/document';
@@ -57,6 +59,9 @@ export interface EditorState {
   dragGhostEvaluated: EvaluatedDocument | null;
   history: DocumentHistory;
   notice: EditorNotice | null;
+  pieceErrors: DocumentError[];
+  lastModifiedPieceId: Id | null;
+  compareSegments: [Id | null, Id | null];
   focusedVariableId: Id | null;
   selection: Selection;
   activePieceId: Id | null;
@@ -108,4 +113,15 @@ export type EditorAction =
   | { type: 'REDO' }
   | { type: 'ESCAPE' }
   | { type: 'CLEAR_NOTICE' }
-  | { type: 'JUMP_TO_ERROR'; field: FieldRef };
+  | { type: 'SET_NOTICE'; notice: EditorNotice }
+  | { type: 'SET_SAVE_STATUS'; status: SaveStatus; message?: string }
+  | { type: 'JUMP_TO_ERROR'; field: FieldRef }
+  | { type: 'JUMP_TO_GEOMETRY_ERROR'; error: DocumentError }
+  | { type: 'RENAME_PIECE'; pieceId: Id; name: string }
+  | { type: 'MOVE_PIECE'; pieceId: Id; placement: Vec2 }
+  | { type: 'SET_CENTERLINE'; pieceId: Id; segmentId: Id | undefined }
+  | { type: 'UPDATE_SEGMENT_ROLE'; segmentId: Id; role: SegmentRole }
+  | { type: 'TOGGLE_DISPLAY_UNIT' }
+  | { type: 'DUPLICATE_DOCUMENT' }
+  | { type: 'SET_COMPARE_SEGMENTS'; segmentIds: [Id | null, Id | null] }
+  | { type: 'PICK_COMPARE_SEGMENT'; segmentId: Id };

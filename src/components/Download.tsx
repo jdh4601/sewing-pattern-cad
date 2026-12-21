@@ -4,7 +4,7 @@ import type { EvaluatedDocument, Id, PatternDocument } from '../model/document';
 import { writeDxfDoc } from '../ui/coreAdapter';
 import type { DownloadFileFn } from '../ui/downloadHelper';
 import { triggerBrowserDownload } from '../ui/downloadHelper';
-import { formatGeometryError } from '../ui/formulaErrors';
+import { formatExportError } from '../ui/formulaErrors';
 
 interface DownloadProps {
   document: PatternDocument;
@@ -34,7 +34,7 @@ export function Download({
       includeCheckLines,
     });
     if (!result.ok) {
-      setErrorMessage(formatGeometryError(result.error));
+      setErrorMessage(formatExportError(result.error));
       return;
     }
     setErrorMessage(null);

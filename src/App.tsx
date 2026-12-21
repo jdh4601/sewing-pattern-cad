@@ -1,15 +1,28 @@
-import { useEffect, useReducer } from 'react';
+import { useEffect, useMemo, useReducer, useState } from 'react';
 
 import { Board } from './components/Board';
 import { Download } from './components/Download';
+import { Export } from './components/Export';
 import { Fields } from './components/Fields';
+import { FileMenu } from './components/FileMenu';
 import { Inspector } from './components/Inspector';
+import { Measure } from './components/Measure';
+import { Pieces } from './components/Pieces';
+import { PrintHelp } from './components/PrintHelp';
+import { RecoveryDialog } from './components/RecoveryDialog';
 import { Toolbar } from './components/Toolbar';
+import { shouldShowWelcomeOnStart, Welcome } from './components/Welcome';
 import { createSquareDocument } from './model/samples';
+import type { RecoverySnapshot } from './ui/coreAdapter';
+import {
+  compareSegmentsDoc,
+  createBrowserRecoveryStorage,
+  formatDisplayLength,
+} from './ui/coreAdapter';
 import { createSkirtPracticeDocument } from './ui/fixtures/skirtFixture';
 import { fromDomKeyboardEvent } from './ui/shortcuts';
 import { createInitialState, editorReducer } from './ui/state/reducer';
-import { ToolKind } from './ui/state/types';
+import { SaveStatus, ToolKind } from './ui/state/types';
 import './ui/styles/editor.css';
 
 const TOOL_LABELS: Record<ToolKind, string> = {
@@ -23,6 +36,42 @@ const TOOL_LABELS: Record<ToolKind, string> = {
 
 export function App() {
   const [state, dispatch] = useReducer(editorReducer, undefined, () => createInitialState());
+  const recoveryStorage = useMemo(() => createBrowserRecoveryStorage(), []);
+  const [recoverySnapshot, setRecoverySnapshot] = useState<RecoverySnapshot | null>(null);
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
+  const [showExportDialog, setShowExportDialog] = useState(false);
+  const [showPrintHelp, setShowPrintHelp] = useState(false);
+  const [showWelcome, setShowWelcome] = useState(() => shouldShowWelcomeOnStart());
+
+  useEffect(() => {
+    let active = true;
+    void recoveryStorage.load().then((result) => {
+      if (!active) return;
+      if (result.ok && result.value) {
+        setRecoverySnapshot(result.value);
+      } else if (!result.ok) {
+        setRecoveryError(result.error.message);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [recoveryStorage]);
+
+  useEffect(() => {
+    if (state.saveStatus !== SaveStatus.Unsaved) return;
+    if (state.evaluated.errors.length > 0) return;
+    const timer = window.setTimeout(() => {
+      void recoveryStorage.save(state.document).then((res) => {
+        if (!res.ok) {
+          setRecoveryError(res.error.message);
+        } else {
+          setRecoveryError(null);
+        }
+      });
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [recoveryStorage, state.document, state.evaluated.errors.length, state.saveStatus]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -45,9 +94,20 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [state.selection]);
 
+  const unitFactor = state.document.displayUnit === 'cm' ? 10 : 1;
   const pointerText = state.pointerDoc
-    ? `X ${state.pointerDoc.x.toFixed(1)} ${state.document.displayUnit} · Y ${state.pointerDoc.y.toFixed(1)} ${state.document.displayUnit}`
+    ? `X ${(state.pointerDoc.x / unitFactor).toFixed(1)} ${state.document.displayUnit} · Y ${(state.pointerDoc.y / unitFactor).toFixed(1)} ${state.document.displayUnit}`
     : `X — · Y — (${state.document.displayUnit})`;
+
+  const activeComparison =
+    state.compareSegments[0] && state.compareSegments[1]
+      ? compareSegmentsDoc(
+          state.document,
+          state.evaluated,
+          state.compareSegments[0],
+          state.compareSegments[1],
+        )
+      : null;
 
   return (
     <div className="editor-shell">
@@ -83,6 +143,21 @@ export function App() {
           >
             연습 패턴 (치마)
           </button>
+          <FileMenu
+            document={state.document}
+            saveStatus={state.saveStatus}
+            onLoadDocument={(doc) => dispatch({ type: 'LOAD_DOCUMENT', document: doc })}
+            onSaveSuccess={(filename) =>
+              dispatch({
+                type: 'SET_SAVE_STATUS',
+                status: SaveStatus.Saved,
+                message: `파일을 저장했습니다: ${filename}`,
+              })
+            }
+            onError={(message) =>
+              dispatch({ type: 'SET_SAVE_STATUS', status: SaveStatus.Error, message })
+            }
+          />
           <button
             type="button"
             className="btn"
@@ -108,16 +183,55 @@ export function App() {
             evaluated={state.evaluated}
             activePieceId={state.activePieceId}
           />
+          <button
+            type="button"
+            className="btn btn-primary"
+            aria-label="내보내기 대화상자 열기"
+            onClick={() => setShowExportDialog(true)}
+          >
+            내보내기 (DXF/PDF)
+          </button>
+          <button
+            type="button"
+            className="btn"
+            aria-label="인쇄 안내 열기"
+            onClick={() => setShowPrintHelp(true)}
+          >
+            인쇄 안내
+          </button>
+          <button
+            type="button"
+            className="btn"
+            aria-label="시작 안내 열기"
+            onClick={() => setShowWelcome(true)}
+          >
+            시작 안내
+          </button>
           <span className="badge">단위: {state.document.displayUnit}</span>
         </div>
       </header>
 
       <div className="editor-body">
         <aside className="panel-left" aria-label="치수와 조각 패널">
-          <section className="panel-section">
-            <h2>조각</h2>
-            <p className="muted">{state.document.pieces.map((p) => p.name).join(', ')}</p>
-          </section>
+          <Pieces
+            document={state.document}
+            pieceErrors={state.pieceErrors}
+            activePieceId={state.activePieceId}
+            lastModifiedPieceId={state.lastModifiedPieceId}
+            showGuides={state.showGuides}
+            onSelectPiece={(pieceId) => dispatch({ type: 'SET_ACTIVE_PIECE', pieceId })}
+            onRenamePiece={(pieceId, name) => dispatch({ type: 'RENAME_PIECE', pieceId, name })}
+            onMovePiece={(pieceId, placement) =>
+              dispatch({ type: 'MOVE_PIECE', pieceId, placement })
+            }
+            onSetCenterline={(pieceId, segmentId) =>
+              dispatch({ type: 'SET_CENTERLINE', pieceId, segmentId })
+            }
+            onToggleGuides={() => dispatch({ type: 'TOGGLE_GUIDES' })}
+            onToggleUnit={() => dispatch({ type: 'TOGGLE_DISPLAY_UNIT' })}
+            onDuplicateDocument={() => dispatch({ type: 'DUPLICATE_DOCUMENT' })}
+            onJumpToError={(error) => dispatch({ type: 'JUMP_TO_GEOMETRY_ERROR', error })}
+          />
           <Fields
             document={state.document}
             evaluated={state.evaluated}
@@ -132,6 +246,19 @@ export function App() {
         </aside>
 
         <main className="workspace-center">
+          {recoveryError && (
+            <div className="notice-banner notice-error" role="alert">
+              <span>{recoveryError}</span>
+              <button
+                type="button"
+                className="btn-icon"
+                aria-label="자동 복구 오류 닫기"
+                onClick={() => setRecoveryError(null)}
+              >
+                ×
+              </button>
+            </div>
+          )}
           {state.notice && (
             <div
               className={`notice-banner notice-${state.notice.kind}`}
@@ -168,6 +295,9 @@ export function App() {
             evaluated={state.evaluated}
             lastValidEvaluated={state.lastValidEvaluated}
             dragGhostEvaluated={state.dragGhostEvaluated}
+            pieceErrors={state.pieceErrors}
+            lastModifiedPieceId={state.lastModifiedPieceId}
+            compareSegments={state.compareSegments}
             viewport={state.viewport}
             selection={state.selection}
             tool={state.tool}
@@ -178,6 +308,9 @@ export function App() {
             showGuides={state.showGuides}
             pointerDoc={state.pointerDoc}
             onSelect={(selection) => dispatch({ type: 'SELECT', selection })}
+            onPickCompareSegment={(segmentId) =>
+              dispatch({ type: 'PICK_COMPARE_SEGMENT', segmentId })
+            }
             onPointerMoveDoc={(point) => dispatch({ type: 'SET_POINTER', point })}
             onActiveSnapChange={(snap) => dispatch({ type: 'SET_ACTIVE_SNAP', snap })}
             onDraftAddPoint={(docPoint, existingPointId) =>
@@ -206,7 +339,18 @@ export function App() {
             onToggleAxisLock={(pointId, axis, locked) =>
               dispatch({ type: 'TOGGLE_AXIS_LOCK', pointId, axis, locked })
             }
+            onUpdateSegmentRole={(segmentId, role) =>
+              dispatch({ type: 'UPDATE_SEGMENT_ROLE', segmentId, role })
+            }
             onSelectError={(field) => dispatch({ type: 'JUMP_TO_ERROR', field })}
+          />
+          <Measure
+            document={state.document}
+            evaluated={state.evaluated}
+            segmentIds={state.compareSegments}
+            onSelectCompareSegments={(segmentIds) =>
+              dispatch({ type: 'SET_COMPARE_SEGMENTS', segmentIds })
+            }
           />
         </aside>
       </div>
@@ -225,9 +369,60 @@ export function App() {
           </span>
         </div>
         <div className="statusbar-group">
+          {activeComparison && (
+            <span>
+              선 길이 차이:{' '}
+              {Math.abs(activeComparison.diff) < 0.005
+                ? `0 ${state.document.displayUnit}`
+                : `${activeComparison.diff > 0 ? '+' : '-'}${formatDisplayLength(Math.abs(activeComparison.diff), state.document.displayUnit)}`}
+            </span>
+          )}
           <span>도구: {TOOL_LABELS[state.tool]}</span>
         </div>
       </footer>
+      {showExportDialog && (
+        <Export
+          document={state.document}
+          evaluated={state.evaluated}
+          pieceErrors={state.pieceErrors}
+          onClose={() => setShowExportDialog(false)}
+          onOpenPrintHelp={() => {
+            setShowExportDialog(false);
+            setShowPrintHelp(true);
+          }}
+        />
+      )}
+
+      {showPrintHelp && <PrintHelp onClose={() => setShowPrintHelp(false)} />}
+
+      {showWelcome && (
+        <Welcome
+          onStartPractice={() => {
+            dispatch({ type: 'LOAD_DOCUMENT', document: createSkirtPracticeDocument() });
+            setShowWelcome(false);
+          }}
+          onStartBlank={() => {
+            dispatch({ type: 'NEW_BLANK_DOCUMENT' });
+            setShowWelcome(false);
+          }}
+          onClose={() => setShowWelcome(false)}
+        />
+      )}
+
+      {recoverySnapshot && (
+        <RecoveryDialog
+          snapshot={recoverySnapshot}
+          onRestore={(doc) => {
+            dispatch({ type: 'LOAD_DOCUMENT', document: doc });
+            setRecoverySnapshot(null);
+          }}
+          onDiscard={() => {
+            void recoveryStorage.clear();
+            setRecoverySnapshot(null);
+          }}
+          onClose={() => setRecoverySnapshot(null)}
+        />
+      )}
     </div>
   );
 }

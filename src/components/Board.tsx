@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type {
+  DocumentError,
   EvaluatedDocument,
   Id,
   PatternDocument,
@@ -33,6 +34,9 @@ interface BoardProps {
   evaluated: EvaluatedDocument;
   lastValidEvaluated: EvaluatedDocument;
   dragGhostEvaluated?: EvaluatedDocument | null;
+  pieceErrors?: readonly DocumentError[];
+  lastModifiedPieceId?: Id | null;
+  compareSegments?: readonly [Id | null, Id | null];
   viewport: Viewport;
   selection: Selection;
   tool?: ToolKind;
@@ -43,6 +47,7 @@ interface BoardProps {
   showGuides: boolean;
   pointerDoc: Vec2 | null;
   onSelect: (selection: Selection) => void;
+  onPickCompareSegment?: (segmentId: Id) => void;
   onPointerMoveDoc: (point: Vec2 | null) => void;
   onActiveSnapChange?: (snap: SnapTarget | null) => void;
   onDraftAddPoint?: (docPoint: Vec2, existingPointId?: Id) => void;
@@ -125,6 +130,9 @@ export function Board({
   evaluated,
   lastValidEvaluated,
   dragGhostEvaluated = null,
+  pieceErrors = [],
+  lastModifiedPieceId = null,
+  compareSegments = [null, null],
   viewport,
   selection,
   tool = ToolKind.Select,
@@ -135,6 +143,7 @@ export function Board({
   showGuides,
   pointerDoc,
   onSelect,
+  onPickCompareSegment,
   onPointerMoveDoc,
   onActiveSnapChange,
   onDraftAddPoint,
@@ -435,22 +444,70 @@ export function Board({
             </g>
           )}
 
+          {document.pieces.map((piece) => {
+            const isModified = piece.id === lastModifiedPieceId;
+            return (
+              <g
+                key={`label-${piece.id}`}
+                className={`cad-piece-label${isModified ? ' is-modified' : ''}`}
+                data-piece-id={piece.id}
+              >
+                <text x={piece.placement.x + 4} y={piece.placement.y - 6} className="cad-piece-name">
+                  {piece.name}
+                  {isModified ? ' · 수정됨' : ''}
+                </text>
+              </g>
+            );
+          })}
+
           {document.segments
             .filter((seg) => showGuides || seg.role !== SegmentRole.Guide)
             .map((segment) => {
               const piece = pieceById.get(segment.pieceId);
               if (!piece) return null;
+              const isSelected =
+                (selection.kind === 'segment' && selection.id === segment.id) ||
+                compareSegments[0] === segment.id ||
+                compareSegments[1] === segment.id;
               return (
                 <Curve
                   key={segment.id}
                   segment={segment}
                   piece={piece}
                   evaluated={activeEval}
-                  selected={selection.kind === 'segment' && selection.id === segment.id}
-                  onSelect={onSelect}
+                  selected={isSelected}
+                  onSelect={(nextSel) => {
+                    if (tool === ToolKind.Measure && nextSel.kind === 'segment') {
+                      onPickCompareSegment?.(nextSel.id);
+                    }
+                    onSelect(nextSel);
+                  }}
                 />
               );
             })}
+
+          {pieceErrors.map((err, index) => {
+            if (err.field.kind !== 'piece' || !('at' in err.error) || !err.error.at) return null;
+            const piece = pieceById.get(err.field.id);
+            if (!piece) return null;
+            const wx = piece.placement.x + err.error.at.x;
+            const wy = piece.placement.y + err.error.at.y;
+            const label =
+              err.error.code === 'open-outline' ? '! 열린 외곽선' : '! 자기 교차';
+            return (
+              <g
+                key={`piece-err-${index}`}
+                data-error-code={err.error.code}
+                transform={`translate(${wx}, ${wy})`}
+                className="cad-error-marker"
+              >
+                <circle cx={0} cy={0} r={pointRadiusMm * 2.2} className="cad-error-ring" />
+                <text x={pointRadiusMm * 2.8} y={-pointRadiusMm} className="cad-error-label">
+                  {label}
+                </text>
+              </g>
+            );
+          })}
 
           {document.points.map((point) => {
             const piece = pieceById.get(point.pieceId);
