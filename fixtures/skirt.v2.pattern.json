@@ -1,0 +1,435 @@
+{
+  "format": "sewing-pattern-cad",
+  "version": 2,
+  "displayUnit": "mm",
+  "meta": {
+    "title": "고무줄 치마 앞·뒤 반쪽 (연습용)",
+    "practiceOnly": true,
+    "seamAllowanceIncluded": false
+  },
+  "dimensions": [
+    {
+      "id": "hip",
+      "name": "엉덩이둘레",
+      "value": 960
+    },
+    {
+      "id": "ease",
+      "name": "전체여유량",
+      "value": 80
+    }
+  ],
+  "variables": [
+    {
+      "id": "hip-width",
+      "name": "엉덩이선폭",
+      "expression": "(엉덩이둘레 + 전체여유량) / 4"
+    }
+  ],
+  "points": [
+    {
+      "id": "front-center-waist",
+      "pieceId": "front",
+      "label": "앞판 허리 중심점",
+      "x": {
+        "kind": "free",
+        "value": 0
+      },
+      "y": {
+        "kind": "free",
+        "value": 0
+      }
+    },
+    {
+      "id": "front-side-waist",
+      "pieceId": "front",
+      "label": "앞판 허리 옆점",
+      "x": {
+        "kind": "free",
+        "value": 245
+      },
+      "y": {
+        "kind": "free",
+        "value": 0
+      }
+    },
+    {
+      "id": "front-hip",
+      "pieceId": "front",
+      "label": "앞판 엉덩이 옆점",
+      "x": {
+        "kind": "formula",
+        "expression": "엉덩이선폭",
+        "offset": 0,
+        "locked": false
+      },
+      "y": {
+        "kind": "free",
+        "value": 200
+      }
+    },
+    {
+      "id": "front-side-hem",
+      "pieceId": "front",
+      "label": "앞판 밑단 옆점",
+      "x": {
+        "kind": "free",
+        "value": 310
+      },
+      "y": {
+        "kind": "free",
+        "value": 560
+      }
+    },
+    {
+      "id": "front-hem-mid",
+      "pieceId": "front",
+      "label": "앞판 밑단 중간점",
+      "x": {
+        "kind": "free",
+        "value": 151
+      },
+      "y": {
+        "kind": "free",
+        "value": 584
+      }
+    },
+    {
+      "id": "front-center-hem",
+      "pieceId": "front",
+      "label": "앞판 밑단 중심점",
+      "x": {
+        "kind": "free",
+        "value": 0
+      },
+      "y": {
+        "kind": "free",
+        "value": 575
+      }
+    },
+    {
+      "id": "back-center-waist",
+      "pieceId": "back",
+      "label": "뒤판 허리 중심점",
+      "x": {
+        "kind": "free",
+        "value": 0
+      },
+      "y": {
+        "kind": "free",
+        "value": 0
+      }
+    },
+    {
+      "id": "back-side-waist",
+      "pieceId": "back",
+      "label": "뒤판 허리 옆점",
+      "x": {
+        "kind": "free",
+        "value": 245
+      },
+      "y": {
+        "kind": "free",
+        "value": 0
+      }
+    },
+    {
+      "id": "back-hip",
+      "pieceId": "back",
+      "label": "뒤판 엉덩이 옆점",
+      "x": {
+        "kind": "formula",
+        "expression": "엉덩이선폭",
+        "offset": 0,
+        "locked": false
+      },
+      "y": {
+        "kind": "free",
+        "value": 200
+      }
+    },
+    {
+      "id": "back-side-hem",
+      "pieceId": "back",
+      "label": "뒤판 밑단 옆점",
+      "x": {
+        "kind": "free",
+        "value": 310
+      },
+      "y": {
+        "kind": "free",
+        "value": 560
+      }
+    },
+    {
+      "id": "back-hem-mid",
+      "pieceId": "back",
+      "label": "뒤판 밑단 중간점",
+      "x": {
+        "kind": "free",
+        "value": 151
+      },
+      "y": {
+        "kind": "free",
+        "value": 584
+      }
+    },
+    {
+      "id": "back-center-hem",
+      "pieceId": "back",
+      "label": "뒤판 밑단 중심점",
+      "x": {
+        "kind": "free",
+        "value": 0
+      },
+      "y": {
+        "kind": "free",
+        "value": 575
+      }
+    }
+  ],
+  "segments": [
+    {
+      "id": "front-waist",
+      "pieceId": "front",
+      "kind": "line",
+      "role": "outline",
+      "pointIds": [
+        "front-center-waist",
+        "front-side-waist"
+      ]
+    },
+    {
+      "id": "front-side-upper",
+      "pieceId": "front",
+      "kind": "line",
+      "role": "outline",
+      "pointIds": [
+        "front-side-waist",
+        "front-hip"
+      ]
+    },
+    {
+      "id": "front-side-lower",
+      "pieceId": "front",
+      "kind": "line",
+      "role": "outline",
+      "pointIds": [
+        "front-hip",
+        "front-side-hem"
+      ]
+    },
+    {
+      "id": "front-hem",
+      "pieceId": "front",
+      "kind": "spline",
+      "role": "outline",
+      "pointIds": [
+        "front-side-hem",
+        "front-hem-mid",
+        "front-center-hem"
+      ]
+    },
+    {
+      "id": "front-fold-edge",
+      "pieceId": "front",
+      "kind": "line",
+      "role": "outline",
+      "pointIds": [
+        "front-center-hem",
+        "front-center-waist"
+      ]
+    },
+    {
+      "id": "front-centerline",
+      "pieceId": "front",
+      "kind": "line",
+      "role": "centerline",
+      "pointIds": [
+        "front-center-waist",
+        "front-center-hem"
+      ]
+    },
+    {
+      "id": "back-waist",
+      "pieceId": "back",
+      "kind": "line",
+      "role": "outline",
+      "pointIds": [
+        "back-center-waist",
+        "back-side-waist"
+      ]
+    },
+    {
+      "id": "back-side-upper",
+      "pieceId": "back",
+      "kind": "line",
+      "role": "outline",
+      "pointIds": [
+        "back-side-waist",
+        "back-hip"
+      ]
+    },
+    {
+      "id": "back-side-lower",
+      "pieceId": "back",
+      "kind": "line",
+      "role": "outline",
+      "pointIds": [
+        "back-hip",
+        "back-side-hem"
+      ]
+    },
+    {
+      "id": "back-hem",
+      "pieceId": "back",
+      "kind": "spline",
+      "role": "outline",
+      "pointIds": [
+        "back-side-hem",
+        "back-hem-mid",
+        "back-center-hem"
+      ]
+    },
+    {
+      "id": "back-fold-edge",
+      "pieceId": "back",
+      "kind": "line",
+      "role": "outline",
+      "pointIds": [
+        "back-center-hem",
+        "back-center-waist"
+      ]
+    },
+    {
+      "id": "back-centerline",
+      "pieceId": "back",
+      "kind": "line",
+      "role": "centerline",
+      "pointIds": [
+        "back-center-waist",
+        "back-center-hem"
+      ]
+    }
+  ],
+  "pieces": [
+    {
+      "id": "front",
+      "name": "앞판 반쪽",
+      "outline": [
+        {
+          "segmentId": "front-waist",
+          "reversed": false
+        },
+        {
+          "segmentId": "front-side-upper",
+          "reversed": false
+        },
+        {
+          "segmentId": "front-side-lower",
+          "reversed": false
+        },
+        {
+          "segmentId": "front-hem",
+          "reversed": false
+        },
+        {
+          "segmentId": "front-fold-edge",
+          "reversed": false
+        }
+      ],
+      "placement": {
+        "x": 0,
+        "y": 0
+      },
+      "centerlineSegmentId": "front-centerline"
+    },
+    {
+      "id": "back",
+      "name": "뒤판 반쪽",
+      "outline": [
+        {
+          "segmentId": "back-waist",
+          "reversed": false
+        },
+        {
+          "segmentId": "back-side-upper",
+          "reversed": false
+        },
+        {
+          "segmentId": "back-side-lower",
+          "reversed": false
+        },
+        {
+          "segmentId": "back-hem",
+          "reversed": false
+        },
+        {
+          "segmentId": "back-fold-edge",
+          "reversed": false
+        }
+      ],
+      "placement": {
+        "x": 360,
+        "y": 0
+      },
+      "centerlineSegmentId": "back-centerline"
+    }
+  ],
+  "annotations": [
+    {
+      "id": "note-1",
+      "path": [
+        {
+          "x": 240,
+          "y": 180
+        },
+        {
+          "x": 280,
+          "y": 180
+        },
+        {
+          "x": 280,
+          "y": 220
+        },
+        {
+          "x": 240,
+          "y": 220
+        }
+      ],
+      "text": "여기 5 mm 바깥으로",
+      "createdAt": "2026-12-21T09:00:00.000Z",
+      "status": "open",
+      "targetIds": [
+        "front-hip"
+      ]
+    },
+    {
+      "id": "note-2",
+      "path": [
+        {
+          "x": 490,
+          "y": 564
+        },
+        {
+          "x": 532,
+          "y": 564
+        },
+        {
+          "x": 532,
+          "y": 604
+        },
+        {
+          "x": 490,
+          "y": 604
+        }
+      ],
+      "text": "밑단 곡선을 조금 더 내려 줘",
+      "createdAt": "2026-12-21T09:05:00.000Z",
+      "status": "resolved",
+      "targetIds": [
+        "back-hem-mid"
+      ]
+    }
+  ]
+}
