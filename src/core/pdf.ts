@@ -1,16 +1,16 @@
-import fontkit from '@pdf-lib/fontkit';
+import { embedSubset } from './pdfFont';
 import {
   PDFDocument, StandardFonts, clip, endPath, rectangle, appendBezierCurve, lineTo, moveTo, popGraphicsState, pushGraphicsState,
   setDashPattern, setLineWidth, stroke, type PDFPage,
 } from 'pdf-lib';
 import type {
-  EvaluatedDocument, GeometryError, Id, PatternDocument, Result, Vec2, Segment,
+  EvaluatedDocument, Id, PatternDocument, Result, Vec2, Segment,
 } from '../model/document';
 import { evaluateDocument } from './evaluate';
-import { prepareExport, type ExportPiece } from './exportCheck';
+import { prepareExport, type ExportError, type ExportPiece } from './exportCheck';
 import { label, type Lettering } from './labels';
 import { alignmentMarks, checkLines } from './marks';
-import { segmentPoints, missing } from './segment';
+import { segmentPoints } from './segment';
 import { interpolateSpline } from './spline';
 import { A4, tileA4, type Tile, MARGIN_X, MARGIN_Y, type Bounds } from './tiles';
 
@@ -100,10 +100,14 @@ function pageInfo(page: PDFPage, { doc, lettering }: Drawing, width: number, hei
   }
 }
 
-async function fonts(pdf: PDFDocument, bytes?: Uint8Array): Promise<Lettering> {
-  if (!bytes) return { font: await pdf.embedFont(StandardFonts.Helvetica), custom: false };
-  pdf.registerFontkit(fontkit);
-  return { font: await pdf.embedFont(bytes, { subset: true }), custom: true };
+async function fonts(pdf: PDFDocument, bytes?: Uint8Array): Promise<Result<Lettering, ExportError>> {
+  try {
+    const custom = bytes !== undefined;
+    const font = custom ? await embedSubset(pdf, bytes) : await pdf.embedFont(StandardFonts.Helvetica);
+    return { ok: true, value: { font, custom } };
+  } catch (cause) {
+    return { ok: false, error: { code: 'font-error', message: 'PDF 글꼴을 불러오지 못했습니다.', cause } };
+  }
 }
 
 function singlePage(pdf: PDFDocument, drawing: Drawing, bounds: Bounds) {
@@ -143,18 +147,19 @@ function tiledPages(pdf: PDFDocument, drawing: Drawing, bounds: Bounds) {
 async function writePdf(
   render: typeof singlePage,
   doc: PatternDocument, evaluated: EvaluatedDocument, options: PdfOptions,
-): Promise<Result<Uint8Array, GeometryError>> {
+): Promise<Result<Uint8Array, ExportError>> {
   const selection = prepareExport(doc, evaluated, options.pieceIds);
   if (!selection.ok) return selection;
   try {
     const pdf = await PDFDocument.create();
     pdf.setTitle(doc.meta.title);
     const lettering = await fonts(pdf, options.fontBytes);
-    const drawing = { doc, evaluated: evaluateDocument(doc), pieces: selection.value, lettering };
+    if (!lettering.ok) return lettering;
+    const drawing = { doc, evaluated: evaluateDocument(doc), pieces: selection.value, lettering: lettering.value };
     render(pdf, drawing, printBounds(selection.value));
     return { ok: true, value: await pdf.save() };
-  } catch (error) {
-    return missing('PDF 생성에 실패했습니다. ' + String(error));
+  } catch (cause) {
+    return { ok: false, error: { code: 'pdf-error', message: 'PDF 생성에 실패했습니다. ' + String(cause), cause } };
   }
 }
 

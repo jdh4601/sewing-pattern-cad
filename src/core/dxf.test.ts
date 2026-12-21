@@ -20,6 +20,7 @@ it('writes a placed R12 loop, an open guide and optional orthogonal check lines'
   expect(outline!.split('VERTEX').length).toBe(5);
   expect(outline!.includes('10\n103\n20\n-107\n')).toBe(true);
   expect(guide!.includes('70\n0\n0\nVERTEX')).toBe(true);
+  expect(entities.split('\nLINE\n8\nCHECK_100MM\n').length).toBe(3);
   expect(entities.split('\nLINE\n').length).toBe(3);
   expect(render(false).includes('\nLINE\n')).toBe(false);
 });

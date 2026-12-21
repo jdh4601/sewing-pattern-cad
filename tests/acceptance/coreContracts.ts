@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import type { ExportError } from '../../src/core/exportCheck';
 import type { EvaluatedDocument, GeometryError, PatternDocument, Result, Vec2 } from '../../src/model/document';
 
 // These interfaces mirror the public modules until they are merged into the QA branch.
@@ -101,13 +102,13 @@ interface PdfModule {
   writeTiledA4Pdf(
     document: PatternDocument,
     evaluated: EvaluatedDocument,
-    options: { pieceIds: readonly string[] },
-  ): Promise<Result<Uint8Array, GeometryError>>;
+    options: { pieceIds: readonly string[]; fontBytes?: Uint8Array },
+  ): Promise<Result<Uint8Array, ExportError>>;
   writeSinglePagePdf(
     document: PatternDocument,
     evaluated: EvaluatedDocument,
-    options: { pieceIds: readonly string[] },
-  ): Promise<Result<Uint8Array, GeometryError>>;
+    options: { pieceIds: readonly string[]; fontBytes?: Uint8Array },
+  ): Promise<Result<Uint8Array, ExportError>>;
 }
 
 export const pdf = import.meta.glob<PdfModule>('/src/core/pdf.ts', { eager: true })['/src/core/pdf.ts'];
