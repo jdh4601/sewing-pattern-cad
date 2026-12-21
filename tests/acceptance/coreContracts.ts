@@ -20,7 +20,7 @@ interface HistoryState {
 
 interface HistoryModule {
   createHistory(document: PatternDocument): HistoryState;
-  doCommand(history: HistoryState, command: (document: PatternDocument) => PatternDocument): HistoryState;
+  doCommand(history: HistoryState, command: PatternDocument | ((document: PatternDocument) => PatternDocument)): HistoryState;
   beginTransaction(history: HistoryState): HistoryState;
   cancelTransaction(history: HistoryState): HistoryState;
   commitTransaction(history: HistoryState): HistoryState;
@@ -37,3 +37,38 @@ interface PieceModule {
 }
 
 export const pieces = import.meta.glob<PieceModule>('/src/core/validate.ts', { eager: true })['/src/core/validate.ts'];
+
+interface FileError {
+  code: string;
+  message: string;
+}
+
+interface ImportModule {
+  loadDocument(json: unknown): Result<PatternDocument, FileError>;
+}
+
+interface DuplicateModule {
+  duplicateDocument(document: PatternDocument, newId?: () => string): PatternDocument;
+}
+
+export const patternImport = import.meta.glob<ImportModule>('/src/core/import.ts', { eager: true })['/src/core/import.ts'];
+export const duplication = import.meta.glob<DuplicateModule>('/src/core/duplicate.ts', { eager: true })['/src/core/duplicate.ts'];
+
+interface FormatModule {
+  serializeDocument(document: PatternDocument): string;
+  parseDocument(json: string): Result<PatternDocument, FileError>;
+}
+
+export const format = import.meta.glob<FormatModule>('/src/core/format.ts', { eager: true })['/src/core/format.ts'];
+
+export interface RecoveryStorage {
+  read(): Promise<string | null>;
+  write(json: string): Promise<void>;
+}
+
+interface RecoveryModule {
+  loadRecovery(storage: RecoveryStorage): Promise<Result<PatternDocument | null, FileError>>;
+  saveRecovery(storage: RecoveryStorage, document: PatternDocument): Promise<Result<void, FileError>>;
+}
+
+export const recovery = import.meta.glob<RecoveryModule>('/src/core/recovery.ts', { eager: true })['/src/core/recovery.ts'];

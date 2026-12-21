@@ -1,20 +1,17 @@
 # QA contract requests
 
-## Practice skirt and editing scenario (03, 09, 11, 13)
+## Core modules on the QA branch (03, 09–11, 13–15)
 
-The QA worktree has the evaluation contract. Please publish the editing, history,
-duplication and format signatures as they land so the PRD §2 scenario can drive
-the same operations as the editor. It needs point move/reset, duplicate with
-independent IDs and references, document serialization and validation, and an
-undo entry for offset reset.
+The editing, history, duplication, import, recovery and outline tests use the
+public signatures from the Dev branch. They activate when the respective
+modules merge. The QA scenario was also run with those modules from the Dev
+worktree, exercising the full PRD §2 sequence. The selected-piece DXF spacing
+test requires Task 15.
 
-The fixture and the independent evaluator states are in wave 1. The full
-product-operation scenario remains pending. The evaluator inputs are assembled
-in the test and do not exercise the missing operations.
+## PDF and tiled export (16–17)
 
-## Piece validation, editing and DXF (09–10, 15)
-
-The QA tests use the transaction, referenced-point delete and piece-validator
-signatures published on the Dev branch. They activate when those modules merge.
-The Dev Task 06 DXF export was still single-piece at `aeae886`. The selected
-pieces and spacing case requires the Task 15 exporter.
+Please publish the PDF writer and the printable tile bounds in document
+coordinates. QA needs the single-page and A4 export calls to inspect page size
+and the 100 mm check lines, as well as the logical printable rectangles to
+check 10 mm overlap on both axes. The PDF geometry reader is calibrated
+against a sample PDF with known coordinates and graphics transformations.
