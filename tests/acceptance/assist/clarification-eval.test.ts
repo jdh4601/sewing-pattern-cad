@@ -188,7 +188,7 @@ describe('20-request evaluation suite with fake AssistClient (PRD §7.4)', () =>
   );
 });
 
-describe('clarification cap and offline/no-key resilience (PRD R14, §7.4 #3)', () => {
+describe('clarification cap and bridge-off resilience (PRD R14, §7.4 #3)', () => {
   const ambiguousCase = loadEvalSuite().cases.find((c) => c.id === 'ambiguous-01')!;
 
   it('stops after at most 2 clarification questions and guides manual selection', async () => {
@@ -211,8 +211,8 @@ describe('clarification cap and offline/no-key resilience (PRD R14, §7.4 #3)', 
     expect(doc).toEqual(snapshot);
   });
 
-  it.each(['no-key', 'auth', 'rate-limit', 'network', 'refusal', 'invalid-reply'] as const)(
-    'preserves the document on %s error and keeps normal CAD editing functional',
+  it.each(['auth', 'invalid-reply'] as const)(
+    'preserves the document on %s bridge error and keeps normal CAD editing functional',
     async (code) => {
       const doc = loadPracticeSkirt();
       const snapshot = structuredClone(doc);
@@ -225,7 +225,7 @@ describe('clarification cap and offline/no-key resilience (PRD R14, §7.4 #3)', 
       expect(result).toMatchObject({ status: 'error', code });
       expect(doc).toEqual(snapshot);
 
-      // Existing direct editing works independently of any API key or network state.
+      // Existing direct editing works even when the local bridge is off or unreachable.
       const moved = movePoint(doc, 'front-hip', { x: 5, y: 0 });
       expect(evaluateDocument(moved).points.get('front-hip')?.x.value).toBe(265);
     },
