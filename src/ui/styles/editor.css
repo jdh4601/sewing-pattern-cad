@@ -357,3 +357,122 @@ body,
 .muted {
   color: var(--ink-muted);
 }
+
+.fields-container {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.field-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+}
+
+.field-item.has-error {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.field-item.is-highlighted {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.field-row,
+.field-add-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.field-add-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field-input {
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  font-size: 12px;
+  font-family: inherit;
+  background: #fff;
+  color: var(--ink);
+}
+
+.field-input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.field-name {
+  flex: 1 1 90px;
+}
+
+.field-number {
+  width: 64px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.field-expr {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.field-unit,
+.field-result {
+  font-size: 11px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.field-result {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.field-error {
+  margin: 0;
+  font-size: 11px;
+  color: var(--danger);
+  line-height: 1.35;
+}
+
+.btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.btn-icon:hover {
+  border-color: var(--border-strong);
+  background: #f3f1ec;
+  color: var(--danger);
+}

@@ -22,6 +22,23 @@ export function createInitialState(initialDoc?: PatternDocument): EditorState {
   };
 }
 
+function withUpdatedDocument(state: EditorState, document: PatternDocument): EditorState {
+  const evaluated = evaluatePatternDocument(document);
+  return {
+    ...state,
+    document,
+    evaluated,
+    lastValidEvaluated: evaluated.errors.length === 0 ? evaluated : state.lastValidEvaluated,
+    saveStatus: SaveStatus.Unsaved,
+  };
+}
+
+let idCounter = 1;
+function nextUiId(prefix: string): string {
+  idCounter += 1;
+  return `${prefix}-${Date.now().toString(36)}-${idCounter}`;
+}
+
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
   switch (action.type) {
     case 'LOAD_DOCUMENT': {
@@ -48,5 +65,45 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return { ...state, pointerDoc: action.point };
     case 'TOGGLE_GUIDES':
       return { ...state, showGuides: !state.showGuides };
+    case 'UPDATE_DIMENSION':
+      return withUpdatedDocument(state, {
+        ...state.document,
+        dimensions: state.document.dimensions.map((d) =>
+          d.id === action.id ? { ...d, ...action.patch } : d,
+        ),
+      });
+    case 'ADD_DIMENSION':
+      return withUpdatedDocument(state, {
+        ...state.document,
+        dimensions: [
+          ...state.document.dimensions,
+          { id: nextUiId('dim'), name: action.name, value: action.value },
+        ],
+      });
+    case 'REMOVE_DIMENSION':
+      return withUpdatedDocument(state, {
+        ...state.document,
+        dimensions: state.document.dimensions.filter((d) => d.id !== action.id),
+      });
+    case 'UPDATE_VARIABLE':
+      return withUpdatedDocument(state, {
+        ...state.document,
+        variables: state.document.variables.map((v) =>
+          v.id === action.id ? { ...v, ...action.patch } : v,
+        ),
+      });
+    case 'ADD_VARIABLE':
+      return withUpdatedDocument(state, {
+        ...state.document,
+        variables: [
+          ...state.document.variables,
+          { id: nextUiId('var'), name: action.name, expression: action.expression },
+        ],
+      });
+    case 'REMOVE_VARIABLE':
+      return withUpdatedDocument(state, {
+        ...state.document,
+        variables: state.document.variables.filter((v) => v.id !== action.id),
+      });
   }
 }

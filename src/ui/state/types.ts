@@ -1,7 +1,9 @@
 import type {
+  Dimension,
   EvaluatedDocument,
   Id,
   PatternDocument,
+  Variable,
   Vec2,
 } from '../../model/document';
 import type { Viewport } from '../viewport';
@@ -50,4 +52,10 @@ export type EditorAction =
   | { type: 'SET_VIEWPORT'; viewport: Viewport }
   | { type: 'SET_TOOL'; tool: ToolKind }
   | { type: 'SET_POINTER'; point: Vec2 | null }
-  | { type: 'TOGGLE_GUIDES' };
+  | { type: 'TOGGLE_GUIDES' }
+  | { type: 'UPDATE_DIMENSION'; id: Id; patch: Partial<Pick<Dimension, 'name' | 'value'>> }
+  | { type: 'ADD_DIMENSION'; name: string; value: number }
+  | { type: 'REMOVE_DIMENSION'; id: Id }
+  | { type: 'UPDATE_VARIABLE'; id: Id; patch: Partial<Pick<Variable, 'name' | 'expression'>> }
+  | { type: 'ADD_VARIABLE'; name: string; expression: string }
+  | { type: 'REMOVE_VARIABLE'; id: Id };

@@ -1,6 +1,7 @@
 import { useReducer } from 'react';
 
 import { Board } from './components/Board';
+import { Fields } from './components/Fields';
 import { createInitialState, editorReducer } from './ui/state/reducer';
 import './ui/styles/editor.css';
 
@@ -32,10 +33,16 @@ export function App() {
             <h2>조각</h2>
             <p className="muted">{state.document.pieces.map((p) => p.name).join(', ')}</p>
           </section>
-          <section className="panel-section">
-            <h2>치수표</h2>
-            <p className="muted">치수를 추가해 수식과 연결할 수 있습니다.</p>
-          </section>
+          <Fields
+            document={state.document}
+            evaluated={state.evaluated}
+            onUpdateDimension={(id, patch) => dispatch({ type: 'UPDATE_DIMENSION', id, patch })}
+            onAddDimension={(name, value) => dispatch({ type: 'ADD_DIMENSION', name, value })}
+            onRemoveDimension={(id) => dispatch({ type: 'REMOVE_DIMENSION', id })}
+            onUpdateVariable={(id, patch) => dispatch({ type: 'UPDATE_VARIABLE', id, patch })}
+            onAddVariable={(name, expression) => dispatch({ type: 'ADD_VARIABLE', name, expression })}
+            onRemoveVariable={(id) => dispatch({ type: 'REMOVE_VARIABLE', id })}
+          />
         </aside>
 
         <main className="workspace-center">
