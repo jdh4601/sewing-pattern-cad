@@ -107,6 +107,7 @@ export type EditorAction =
   | { type: 'SELECT'; selection: Selection }
   | { type: 'SET_ACTIVE_PIECE'; pieceId: Id | null }
   | { type: 'SET_VIEWPORT'; viewport: Viewport }
+  | { type: 'REQUEST_FIT' }
   | { type: 'SET_TOOL'; tool: ToolKind }
   | { type: 'UPDATE_SNAP_SETTINGS'; patch: Partial<SnapSettings> }
   | { type: 'SET_CONNECT_MODE'; mode: ConnectMode }

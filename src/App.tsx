@@ -30,6 +30,8 @@ import type { AssistSettingsState } from './ui/assistSettings';
 import { loadAssistSettings, saveAssistSettings } from './ui/assistSettings';
 import { createSkirtPracticeDocument } from './ui/fixtures/skirtFixture';
 import { computeBubblePosition, computeLassoBounds } from './ui/lasso';
+import type { PanelLayoutState } from './ui/panelLayout';
+import { loadPanelLayout, savePanelLayout } from './ui/panelLayout';
 import { fromDomKeyboardEvent } from './ui/shortcuts';
 import { createInitialState, editorReducer } from './ui/state/reducer';
 import { SaveStatus, ToolKind } from './ui/state/types';
@@ -64,6 +66,23 @@ export function App({ assistClient: propAssistClient }: AppProps = {}) {
   const [assistSettings, setAssistSettings] = useState<AssistSettingsState>(() =>
     loadAssistSettings(),
   );
+  const [panelLayout, setPanelLayout] = useState<PanelLayoutState>(() => loadPanelLayout());
+  const toggleLeftPanel = () => {
+    setPanelLayout((prev) => {
+      const next = { ...prev, leftCollapsed: !prev.leftCollapsed };
+      savePanelLayout(next);
+      return next;
+    });
+    dispatch({ type: 'REQUEST_FIT' });
+  };
+  const toggleRightPanel = () => {
+    setPanelLayout((prev) => {
+      const next = { ...prev, rightCollapsed: !prev.rightCollapsed };
+      savePanelLayout(next);
+      return next;
+    });
+    dispatch({ type: 'REQUEST_FIT' });
+  };
   const [pickedCandidate, setPickedCandidate] = useState<{
     element: AssistElement;
     nonce: number;
@@ -265,38 +284,60 @@ export function App({ assistClient: propAssistClient }: AppProps = {}) {
         </div>
       </header>
 
-      <div className="editor-body">
-        <aside className="panel-left" aria-label="치수와 조각 패널">
-          <Pieces
-            document={state.document}
-            pieceErrors={state.pieceErrors}
-            activePieceId={state.activePieceId}
-            lastModifiedPieceId={state.lastModifiedPieceId}
-            showGuides={state.showGuides}
-            onSelectPiece={(pieceId) => dispatch({ type: 'SET_ACTIVE_PIECE', pieceId })}
-            onRenamePiece={(pieceId, name) => dispatch({ type: 'RENAME_PIECE', pieceId, name })}
-            onMovePiece={(pieceId, placement) =>
-              dispatch({ type: 'MOVE_PIECE', pieceId, placement })
-            }
-            onSetCenterline={(pieceId, segmentId) =>
-              dispatch({ type: 'SET_CENTERLINE', pieceId, segmentId })
-            }
-            onToggleGuides={() => dispatch({ type: 'TOGGLE_GUIDES' })}
-            onToggleUnit={() => dispatch({ type: 'TOGGLE_DISPLAY_UNIT' })}
-            onDuplicateDocument={() => dispatch({ type: 'DUPLICATE_DOCUMENT' })}
-            onJumpToError={(error) => dispatch({ type: 'JUMP_TO_GEOMETRY_ERROR', error })}
-          />
-          <Fields
-            document={state.document}
-            evaluated={state.evaluated}
-            focusedVariableId={state.focusedVariableId}
-            onUpdateDimension={(id, patch) => dispatch({ type: 'UPDATE_DIMENSION', id, patch })}
-            onAddDimension={(name, value) => dispatch({ type: 'ADD_DIMENSION', name, value })}
-            onRemoveDimension={(id) => dispatch({ type: 'REMOVE_DIMENSION', id })}
-            onUpdateVariable={(id, patch) => dispatch({ type: 'UPDATE_VARIABLE', id, patch })}
-            onAddVariable={(name, expression) => dispatch({ type: 'ADD_VARIABLE', name, expression })}
-            onRemoveVariable={(id) => dispatch({ type: 'REMOVE_VARIABLE', id })}
-          />
+      <div
+        className={`editor-body${panelLayout.leftCollapsed ? ' is-left-collapsed' : ''}${panelLayout.rightCollapsed ? ' is-right-collapsed' : ''}`}
+      >
+        <aside
+          className={`panel-left${panelLayout.leftCollapsed ? ' is-collapsed' : ''}`}
+          aria-label="치수와 조각 패널"
+        >
+          {!panelLayout.leftCollapsed && (
+            <div id="panel-left-content" className="panel-content">
+              <Pieces
+                document={state.document}
+                pieceErrors={state.pieceErrors}
+                activePieceId={state.activePieceId}
+                lastModifiedPieceId={state.lastModifiedPieceId}
+                showGuides={state.showGuides}
+                onSelectPiece={(pieceId) => dispatch({ type: 'SET_ACTIVE_PIECE', pieceId })}
+                onRenamePiece={(pieceId, name) => dispatch({ type: 'RENAME_PIECE', pieceId, name })}
+                onMovePiece={(pieceId, placement) =>
+                  dispatch({ type: 'MOVE_PIECE', pieceId, placement })
+                }
+                onSetCenterline={(pieceId, segmentId) =>
+                  dispatch({ type: 'SET_CENTERLINE', pieceId, segmentId })
+                }
+                onToggleGuides={() => dispatch({ type: 'TOGGLE_GUIDES' })}
+                onToggleUnit={() => dispatch({ type: 'TOGGLE_DISPLAY_UNIT' })}
+                onDuplicateDocument={() => dispatch({ type: 'DUPLICATE_DOCUMENT' })}
+                onJumpToError={(error) => dispatch({ type: 'JUMP_TO_GEOMETRY_ERROR', error })}
+              />
+              <Fields
+                document={state.document}
+                evaluated={state.evaluated}
+                focusedVariableId={state.focusedVariableId}
+                onUpdateDimension={(id, patch) => dispatch({ type: 'UPDATE_DIMENSION', id, patch })}
+                onAddDimension={(name, value) => dispatch({ type: 'ADD_DIMENSION', name, value })}
+                onRemoveDimension={(id) => dispatch({ type: 'REMOVE_DIMENSION', id })}
+                onUpdateVariable={(id, patch) => dispatch({ type: 'UPDATE_VARIABLE', id, patch })}
+                onAddVariable={(name, expression) =>
+                  dispatch({ type: 'ADD_VARIABLE', name, expression })
+                }
+                onRemoveVariable={(id) => dispatch({ type: 'REMOVE_VARIABLE', id })}
+              />
+            </div>
+          )}
+          <button
+            type="button"
+            className="panel-toggle panel-toggle-left"
+            aria-label={panelLayout.leftCollapsed ? '왼쪽 패널 펼치기' : '왼쪽 패널 접기'}
+            aria-expanded={!panelLayout.leftCollapsed}
+            aria-controls="panel-left-content"
+            title={panelLayout.leftCollapsed ? '왼쪽 패널 펼치기' : '왼쪽 패널 접기'}
+            onClick={toggleLeftPanel}
+          >
+            <span aria-hidden="true">{panelLayout.leftCollapsed ? '›' : '‹'}</span>
+          </button>
         </aside>
 
         <main className="workspace-center">
@@ -437,51 +478,75 @@ export function App({ assistClient: propAssistClient }: AppProps = {}) {
           />
         </main>
 
-        <aside className="panel-right" aria-label="속성 패널">
-          <Inspector
-            document={state.document}
-            evaluated={state.evaluated}
-            selection={state.selection}
-            onUpdatePointCoord={(pointId, axis, coordinate) =>
-              dispatch({ type: 'UPDATE_POINT_COORD', pointId, axis, coordinate })
-            }
-            onResetPointOffset={(pointId, axis) =>
-              dispatch({ type: 'RESET_POINT_OFFSET', pointId, axis })
-            }
-            onToggleAxisLock={(pointId, axis, locked) =>
-              dispatch({ type: 'TOGGLE_AXIS_LOCK', pointId, axis, locked })
-            }
-            onUpdateSegmentRole={(segmentId, role) =>
-              dispatch({ type: 'UPDATE_SEGMENT_ROLE', segmentId, role })
-            }
-            onSelectError={(field) => dispatch({ type: 'JUMP_TO_ERROR', field })}
-          />
-          <Measure
-            document={state.document}
-            evaluated={state.evaluated}
-            segmentIds={state.compareSegments}
-            onSelectCompareSegments={(segmentIds) =>
-              dispatch({ type: 'SET_COMPARE_SEGMENTS', segmentIds })
-            }
-          />
-          <Notes
-            annotations={state.document.annotations ?? []}
-            onJumpToNote={(annotation) => dispatch({ type: 'JUMP_TO_ANNOTATION', annotation })}
-            onRerunNote={(annotation) => {
-              const selection = selectInLassoDoc(state.document, state.evaluated, annotation.path);
-              dispatch({ type: 'JUMP_TO_ANNOTATION', annotation });
-              dispatch({
-                type: 'SET_LASSO_SESSION',
-                path: annotation.path,
-                selection,
-                initialText: annotation.text,
-              });
-            }}
-            onToggleStatus={(annotationId) =>
-              dispatch({ type: 'TOGGLE_ANNOTATION_STATUS', annotationId })
-            }
-            onRemoveNote={(annotationId) => dispatch({ type: 'REMOVE_ANNOTATION', annotationId })}
-          />
+        <aside
+          className={`panel-right${panelLayout.rightCollapsed ? ' is-collapsed' : ''}`}
+          aria-label="속성 패널"
+        >
+          <button
+            type="button"
+            className="panel-toggle panel-toggle-right"
+            aria-label={panelLayout.rightCollapsed ? '오른쪽 패널 펼치기' : '오른쪽 패널 접기'}
+            aria-expanded={!panelLayout.rightCollapsed}
+            aria-controls="panel-right-content"
+            title={panelLayout.rightCollapsed ? '오른쪽 패널 펼치기' : '오른쪽 패널 접기'}
+            onClick={toggleRightPanel}
+          >
+            <span aria-hidden="true">{panelLayout.rightCollapsed ? '‹' : '›'}</span>
+          </button>
+          {!panelLayout.rightCollapsed && (
+            <div id="panel-right-content" className="panel-content">
+              <Inspector
+                document={state.document}
+                evaluated={state.evaluated}
+                selection={state.selection}
+                onUpdatePointCoord={(pointId, axis, coordinate) =>
+                  dispatch({ type: 'UPDATE_POINT_COORD', pointId, axis, coordinate })
+                }
+                onResetPointOffset={(pointId, axis) =>
+                  dispatch({ type: 'RESET_POINT_OFFSET', pointId, axis })
+                }
+                onToggleAxisLock={(pointId, axis, locked) =>
+                  dispatch({ type: 'TOGGLE_AXIS_LOCK', pointId, axis, locked })
+                }
+                onUpdateSegmentRole={(segmentId, role) =>
+                  dispatch({ type: 'UPDATE_SEGMENT_ROLE', segmentId, role })
+                }
+                onSelectError={(field) => dispatch({ type: 'JUMP_TO_ERROR', field })}
+              />
+              <Measure
+                document={state.document}
+                evaluated={state.evaluated}
+                segmentIds={state.compareSegments}
+                onSelectCompareSegments={(segmentIds) =>
+                  dispatch({ type: 'SET_COMPARE_SEGMENTS', segmentIds })
+                }
+              />
+              <Notes
+                annotations={state.document.annotations ?? []}
+                onJumpToNote={(annotation) => dispatch({ type: 'JUMP_TO_ANNOTATION', annotation })}
+                onRerunNote={(annotation) => {
+                  const selection = selectInLassoDoc(
+                    state.document,
+                    state.evaluated,
+                    annotation.path,
+                  );
+                  dispatch({ type: 'JUMP_TO_ANNOTATION', annotation });
+                  dispatch({
+                    type: 'SET_LASSO_SESSION',
+                    path: annotation.path,
+                    selection,
+                    initialText: annotation.text,
+                  });
+                }}
+                onToggleStatus={(annotationId) =>
+                  dispatch({ type: 'TOGGLE_ANNOTATION_STATUS', annotationId })
+                }
+                onRemoveNote={(annotationId) =>
+                  dispatch({ type: 'REMOVE_ANNOTATION', annotationId })
+                }
+              />
+            </div>
+          )}
         </aside>
       </div>
 

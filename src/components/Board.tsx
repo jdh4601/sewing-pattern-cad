@@ -229,18 +229,45 @@ export function Board({
     const updateSize = () => {
       const rect = element.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
-        setSize({
-          width: Math.max(100, Math.floor(rect.width - RULER_SIZE_PX)),
-          height: Math.max(100, Math.floor(rect.height - RULER_SIZE_PX)),
-        });
+        const nextWidth = Math.max(100, Math.floor(rect.width - RULER_SIZE_PX));
+        const nextHeight = Math.max(100, Math.floor(rect.height - RULER_SIZE_PX));
+        setSize((prev) =>
+          prev.width === nextWidth && prev.height === nextHeight
+            ? prev
+            : { width: nextWidth, height: nextHeight },
+        );
       }
     };
     updateSize();
-    if (typeof ResizeObserver === 'undefined') return;
+    window.addEventListener('resize', updateSize);
+    if (typeof ResizeObserver === 'undefined') {
+      return () => window.removeEventListener('resize', updateSize);
+    }
     const observer = new ResizeObserver(updateSize);
     observer.observe(element);
-    return () => observer.disconnect();
+    return () => {
+      window.removeEventListener('resize', updateSize);
+      observer.disconnect();
+    };
   }, []);
+
+  useEffect(() => {
+    const element = containerRef.current;
+    if (!element || fitRequestId <= 0) return;
+    const syncBoardSize = () => {
+      const rect = element.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const nextWidth = Math.max(100, Math.floor(rect.width - RULER_SIZE_PX));
+        const nextHeight = Math.max(100, Math.floor(rect.height - RULER_SIZE_PX));
+        setSize((prev) =>
+          prev.width === nextWidth && prev.height === nextHeight
+            ? prev
+            : { width: nextWidth, height: nextHeight },
+        );
+      }
+    };
+    syncBoardSize();
+  }, [fitRequestId]);
 
   const hasErrors = evaluated.errors.length > 0;
   const activeEval = hasErrors ? lastValidEvaluated : evaluated;

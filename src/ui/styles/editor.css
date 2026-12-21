@@ -108,26 +108,36 @@ body,
 }
 
 .editor-body {
+  --panel-left-width: 280px;
+  --panel-right-width: 290px;
+  --panel-rail-width: 24px;
   display: grid;
-  grid-template-columns: 280px 1fr 290px;
+  grid-template-columns: var(--panel-left-width) 1fr var(--panel-right-width);
   min-height: 0;
   overflow: hidden;
 }
 
 @media (max-width: 1200px) {
   .editor-body {
-    grid-template-columns: 244px 1fr 252px;
+    --panel-left-width: 244px;
+    --panel-right-width: 252px;
   }
+}
+
+.editor-body.is-left-collapsed {
+  --panel-left-width: var(--panel-rail-width);
+}
+
+.editor-body.is-right-collapsed {
+  --panel-right-width: var(--panel-rail-width);
 }
 
 .panel-left,
 .panel-right {
+  position: relative;
+  min-height: 0;
   background: var(--bg-panel);
-  overflow-y: auto;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  z-index: 10;
 }
 
 .panel-left {
@@ -136,6 +146,75 @@ body,
 
 .panel-right {
   border-left: 1px solid var(--border);
+}
+
+.panel-content {
+  height: 100%;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.panel-left.is-collapsed,
+.panel-right.is-collapsed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.panel-toggle {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 15;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-panel);
+  color: var(--ink-muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+.panel-toggle-left {
+  right: -11px;
+  border-radius: 0 6px 6px 0;
+}
+
+.panel-toggle-right {
+  left: -11px;
+  border-radius: 6px 0 0 6px;
+}
+
+.panel-left.is-collapsed .panel-toggle,
+.panel-right.is-collapsed .panel-toggle {
+  position: static;
+  transform: none;
+  width: 20px;
+  height: 52px;
+  border-radius: 5px;
+  box-shadow: none;
+}
+
+.panel-toggle:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.panel-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .panel-section {
