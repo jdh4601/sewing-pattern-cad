@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useReducer, useState } from 'react';
 
+import type { AssistClient } from './ai/assistClient';
+import { AssistBubble } from './components/AssistBubble';
 import { Board } from './components/Board';
 import { Download } from './components/Download';
 import { Export } from './components/Export';
@@ -13,16 +15,19 @@ import { RecoveryDialog } from './components/RecoveryDialog';
 import { Toolbar } from './components/Toolbar';
 import { shouldShowWelcomeOnStart, Welcome } from './components/Welcome';
 import { createSquareDocument } from './model/samples';
-import type { RecoverySnapshot } from './ui/coreAdapter';
+import type { AssistElement, RecoverySnapshot } from './ui/coreAdapter';
 import {
   compareSegmentsDoc,
   createBrowserRecoveryStorage,
   formatDisplayLength,
 } from './ui/coreAdapter';
+import { useAssistClient } from './ui/assistContext';
 import { createSkirtPracticeDocument } from './ui/fixtures/skirtFixture';
+import { lassoBubbleAnchor } from './ui/lasso';
 import { fromDomKeyboardEvent } from './ui/shortcuts';
 import { createInitialState, editorReducer } from './ui/state/reducer';
 import { SaveStatus, ToolKind } from './ui/state/types';
+import { docToScreen } from './ui/viewport';
 import './ui/styles/editor.css';
 
 const TOOL_LABELS: Record<ToolKind, string> = {
@@ -35,7 +40,13 @@ const TOOL_LABELS: Record<ToolKind, string> = {
   [ToolKind.Lasso]: '영역 지정 (노란 동그라미)',
 };
 
-export function App() {
+export interface AppProps {
+  /** Optional injectable AssistClient for tests; overrides context/settings client when supplied. */
+  assistClient?: AssistClient | null;
+}
+
+export function App({ assistClient: propAssistClient }: AppProps = {}) {
+  const contextAssistClient = useAssistClient();
   const [state, dispatch] = useReducer(editorReducer, undefined, () => createInitialState());
   const recoveryStorage = useMemo(() => createBrowserRecoveryStorage(), []);
   const [recoverySnapshot, setRecoverySnapshot] = useState<RecoverySnapshot | null>(null);
@@ -43,6 +54,12 @@ export function App() {
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [showPrintHelp, setShowPrintHelp] = useState(false);
   const [showWelcome, setShowWelcome] = useState(() => shouldShowWelcomeOnStart());
+  const [pickedCandidate, setPickedCandidate] = useState<{
+    element: AssistElement;
+    nonce: number;
+  } | null>(null);
+
+  const injectedClient = propAssistClient ?? contextAssistClient;
 
   useEffect(() => {
     let active = true;
@@ -332,11 +349,46 @@ export function App() {
             onCompleteLasso={(path, selection) =>
               dispatch({ type: 'SET_LASSO_SESSION', path, selection })
             }
+            onPickLassoCandidate={(element) =>
+              setPickedCandidate((prev) => ({ element, nonce: (prev?.nonce ?? 0) + 1 }))
+            }
             onViewportChange={(viewport) => dispatch({ type: 'SET_VIEWPORT', viewport })}
             onBeginDrag={() => dispatch({ type: 'BEGIN_DRAG_PREVIEW' })}
             onPreviewDocument={(document) => dispatch({ type: 'PREVIEW_DOCUMENT', document })}
             onCommitDragDocument={(document) =>
               dispatch({ type: 'COMMIT_DRAG_DOCUMENT', document })
+            }
+            bubbleOverlay={
+              state.activeLasso ? (
+                <AssistBubble
+                  key={`${state.activeLasso.path.length}-${state.activeLasso.initialText ?? ''}`}
+                  document={state.document}
+                  evaluated={state.evaluated}
+                  path={state.activeLasso.path}
+                  selection={state.activeLasso.selection}
+                  initialText={state.activeLasso.initialText}
+                  assistEnabled={injectedClient !== null}
+                  client={injectedClient}
+                  positionStyle={(() => {
+                    const anchor = docToScreen(
+                      lassoBubbleAnchor(state.activeLasso.path),
+                      state.viewport,
+                    );
+                    return {
+                      left: `${Math.max(12, Math.min(360, Math.round(anchor.x + 12)))}px`,
+                      top: `${Math.max(12, Math.min(260, Math.round(anchor.y - 40)))}px`,
+                    };
+                  })()}
+                  pickedCandidate={pickedCandidate}
+                  onPreviewChange={(preview) => dispatch({ type: 'SET_ASSIST_PREVIEW', preview })}
+                  onApply={(nextDoc) =>
+                    dispatch({ type: 'APPLY_ASSIST_DOCUMENT', document: nextDoc })
+                  }
+                  onSaveNote={(annotation) => dispatch({ type: 'ADD_ANNOTATION', annotation })}
+                  onOpenSettings={() => undefined}
+                  onClose={() => dispatch({ type: 'CLEAR_LASSO_SESSION' })}
+                />
+              ) : null
             }
           />
         </main>

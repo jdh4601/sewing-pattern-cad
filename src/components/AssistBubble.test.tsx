@@ -1,0 +1,230 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import type { AssistClient, AssistOutcome } from '../ai/assistClient';
+import { evaluatePatternDocument, selectInLassoDoc } from '../ui/coreAdapter';
+import { createSkirtPracticeDocument } from '../ui/fixtures/skirtFixture';
+import { createInitialState, editorReducer } from '../ui/state/reducer';
+import { AssistBubble } from './AssistBubble';
+
+const HIP_LASSO = [
+  { x: 240, y: 160 },
+  { x: 280, y: 160 },
+  { x: 280, y: 200 },
+  { x: 240, y: 200 },
+];
+
+const TWO_POINT_LASSO = [
+  { x: 240, y: -10 },
+  { x: 280, y: -10 },
+  { x: 280, y: 200 },
+  { x: 240, y: 200 },
+];
+
+describe('Task 29: AssistBubble (IME, Esc, question, preview/apply undo, inspect payload, note)', () => {
+  it('guards_koreanImeCompositionOnEnter_andClosesOnEscWithoutChangingDocument', () => {
+    const doc = createSkirtPracticeDocument();
+    const evaluated = evaluatePatternDocument(doc);
+    const selection = selectInLassoDoc(doc, evaluated, HIP_LASSO);
+    const ask = vi.fn();
+    const client: AssistClient = { ask };
+    const onApply = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <AssistBubble
+        document={doc}
+        evaluated={evaluated}
+        path={HIP_LASSO}
+        selection={selection}
+        assistEnabled={true}
+        client={client}
+        onPreviewChange={vi.fn()}
+        onApply={onApply}
+        onSaveNote={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onClose={onClose}
+      />,
+    );
+
+    const input = screen.getByLabelText('자연어 수정 요청');
+    fireEvent.compositionStart(input);
+    fireEvent.change(input, { target: { value: '여기 5 mm 바깥으로' } });
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    expect(ask).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it('shows_previewAndAppliesAsSingleUndoStep_afterClarificationOptionClicked', async () => {
+    const doc = createSkirtPracticeDocument();
+    const evaluated = evaluatePatternDocument(doc);
+    const selection = selectInLassoDoc(doc, evaluated, TWO_POINT_LASSO);
+
+    let callCount = 0;
+    const client: AssistClient = {
+      ask: vi.fn(async (): Promise<AssistOutcome> => {
+        callCount += 1;
+        if (callCount === 1) {
+          return {
+            ok: true,
+            reply: {
+              kind: 'question',
+              question: '어느 점을 옮길까요?',
+              options: [
+                { label: '앞판 허리 옆점', elementId: 'f-waist-side' },
+                { label: '앞판 엉덩이 옆점', elementId: 'f-hip-side' },
+              ],
+            },
+          };
+        }
+        return {
+          ok: true,
+          reply: {
+            kind: 'commands',
+            summary: '앞판 엉덩이 옆점을 X축으로 +5 mm 보정합니다.',
+            commands: [{ type: 'offset_point', pointId: 'f-hip-side', axis: 'x', deltaMm: 5 }],
+          },
+        };
+      }),
+    };
+
+    const onPreviewChange = vi.fn();
+    const onApply = vi.fn();
+
+    render(
+      <AssistBubble
+        document={doc}
+        evaluated={evaluated}
+        path={TWO_POINT_LASSO}
+        selection={selection}
+        assistEnabled={true}
+        client={client}
+        onPreviewChange={onPreviewChange}
+        onApply={onApply}
+        onSaveNote={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const input = screen.getByLabelText('자연어 수정 요청');
+    fireEvent.change(input, { target: { value: '여기 5 mm 바깥으로' } });
+    fireEvent.click(screen.getByRole('button', { name: '요청 보내기' }));
+
+    expect(await screen.findByText('어느 점을 옮길까요?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /앞판 엉덩이 옆점/ }));
+
+    expect(await screen.findByText(/260 → 265 mm/)).toBeTruthy();
+    expect(onPreviewChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        changes: expect.arrayContaining([
+          expect.objectContaining({ elementId: 'f-hip-side' }),
+        ]),
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '적용' }));
+    expect(onApply).toHaveBeenCalledTimes(1);
+
+    // Verify applying via reducer is exactly 1 undo step
+    const appliedDoc = onApply.mock.calls[0]![0];
+    let state = createInitialState(doc);
+    state = editorReducer(state, { type: 'APPLY_ASSIST_DOCUMENT', document: appliedDoc });
+    expect(state.evaluated.points.get('f-hip-side')?.x.value).toBe(265);
+    expect(state.history.past).toHaveLength(1);
+
+    state = editorReducer(state, { type: 'UNDO' });
+    expect(state.evaluated.points.get('f-hip-side')?.x.value).toBe(260);
+  });
+
+  it('inspects_requestPayloadWithoutDimensionValues_andSavesNoteOffline', async () => {
+    const doc = createSkirtPracticeDocument();
+    const evaluated = evaluatePatternDocument(doc);
+    const selection = selectInLassoDoc(doc, evaluated, HIP_LASSO);
+    const onSaveNote = vi.fn();
+
+    render(
+      <AssistBubble
+        document={doc}
+        evaluated={evaluated}
+        path={HIP_LASSO}
+        selection={selection}
+        assistEnabled={false}
+        client={null}
+        onPreviewChange={vi.fn()}
+        onApply={vi.fn()}
+        onSaveNote={onSaveNote}
+        onOpenSettings={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const input = screen.getByLabelText('자연어 수정 요청');
+    fireEvent.change(input, { target: { value: '옆선 5 mm 여유 추가' } });
+
+    fireEvent.click(screen.getByRole('button', { name: '전송 내용 보기' }));
+    const payload = await screen.findByLabelText('전송 내용 미리보기');
+    expect(payload.textContent).toContain('옆선 5 mm 여유 추가');
+    expect(payload.textContent).not.toContain('960');
+    expect(payload.textContent).not.toContain('600');
+
+    fireEvent.click(screen.getByRole('button', { name: '메모로 남기기' }));
+    expect(onSaveNote).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: '옆선 5 mm 여유 추가',
+        status: 'open',
+        path: HIP_LASSO,
+      }),
+    );
+  });
+
+  it('blocks_lockedAxisCommand_andShowsRejectionReasonInBubble', async () => {
+    const base = createSkirtPracticeDocument();
+    const lockedDoc = {
+      ...base,
+      points: base.points.map((p) =>
+        p.id === 'f-hip-side' && p.x.kind === 'formula'
+          ? { ...p, x: { ...p.x, locked: true } }
+          : p,
+      ),
+    };
+    const evaluated = evaluatePatternDocument(lockedDoc);
+    const selection = selectInLassoDoc(lockedDoc, evaluated, HIP_LASSO);
+    const onApply = vi.fn();
+    const client: AssistClient = {
+      ask: vi.fn(async (): Promise<AssistOutcome> => ({
+        ok: true,
+        reply: {
+          kind: 'commands',
+          summary: '잠긴 축 이동 시도',
+          commands: [{ type: 'offset_point', pointId: 'f-hip-side', axis: 'x', deltaMm: 5 }],
+        },
+      })),
+    };
+
+    render(
+      <AssistBubble
+        document={lockedDoc}
+        evaluated={evaluated}
+        path={HIP_LASSO}
+        selection={selection}
+        assistEnabled={true}
+        client={client}
+        onPreviewChange={vi.fn()}
+        onApply={onApply}
+        onSaveNote={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('자연어 수정 요청'), { target: { value: '5 mm 이동' } });
+    fireEvent.click(screen.getByRole('button', { name: '요청 보내기' }));
+
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('잠겨'));
+    expect(onApply).not.toHaveBeenCalled();
+  });
+});
