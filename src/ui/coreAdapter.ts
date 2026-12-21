@@ -441,12 +441,9 @@ export async function describeAssistRequestDoc(context: AssistContext): Promise<
   return mod.describeAssistRequest(context);
 }
 
-export function createLazyClaudeAssistClient(apiKey: string): AssistClient {
-  return {
-    async ask(context, signal) {
-      const mod = await import('../ai/assistClient');
-      const real = mod.createClaudeAssistClient({ apiKey });
-      return real.ask(context, signal);
-    },
-  };
-}
+import {
+  createLazyBridgeAssistClient,
+  exampleRequestForSelection,
+} from './assistBridgeAdapter';
+
+export { createLazyBridgeAssistClient, exampleRequestForSelection };
