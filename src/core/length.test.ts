@@ -24,3 +24,9 @@ it('bounds the deviation at dense samples and preserves endpoints', () => {
     expect(Math.abs(cross)/Math.hypot(b.x-a.x,b.y-a.y)).toBeLessThanOrEqual(.1);
   }
 });
+
+// x(t) = 500t² - 10t turns at t=.01, before the first quadrature sample.
+it('counts short reversals beside endpoints within the requested length tolerance', () => {
+  const curve = {p0:{x:0,y:0},c1:{x:-10/3,y:0},c2:{x:160,y:0},p3:{x:490,y:0}};
+  expect(curveLength([curve])).toBeCloseTo(490.1,3);
+});
