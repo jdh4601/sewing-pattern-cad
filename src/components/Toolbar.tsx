@@ -26,6 +26,7 @@ const TOOL_ITEMS: ReadonlyArray<{ kind: ToolKind; label: string; hint: string }>
   { kind: ToolKind.Spline, label: '곡선', hint: '2개 이상 점을 지정해 보간 곡선 생성' },
   { kind: ToolKind.MovePiece, label: '조각 이동', hint: '조각 위치만 이동 (치수 불변)' },
   { kind: ToolKind.Measure, label: '비교 측정', hint: '두 선을 선택해 길이 차이 비교' },
+  { kind: ToolKind.Lasso, label: '영역 지정', hint: '노란 동그라미를 그려 자연어 수정 또는 메모 남기기' },
 ];
 
 export function Toolbar({

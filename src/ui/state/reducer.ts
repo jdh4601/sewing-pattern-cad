@@ -1,5 +1,6 @@
 import type { PatternDocument, PatternPoint, Segment, Vec2 } from '../../model/document';
 import {
+  AnnotationStatus,
   DOCUMENT_FORMAT,
   DOCUMENT_VERSION,
   SegmentKind,
@@ -25,6 +26,7 @@ import {
   validateDocumentPiecesDoc,
 } from '../coreAdapter';
 import { computeDocumentBounds, DEFAULT_VIEWPORT, fitBoundsInViewport } from '../viewport';
+import { computeLassoBounds } from '../lasso';
 import type { EditorAction, EditorState } from './types';
 import { SaveStatus, ToolKind } from './types';
 
@@ -66,6 +68,9 @@ export function createInitialState(initialDoc?: PatternDocument): EditorState {
     connectMode: 'connect',
     activeSnap: null,
     draftPointIds: [],
+    activeLasso: null,
+    assistPreview: null,
+    assistPreviewEvaluated: null,
     pointerDoc: null,
     showGuides: true,
     saveStatus: SaveStatus.Saved,
@@ -157,6 +162,9 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         viewport: fitBoundsInViewport(bounds, 760, 520),
         fitRequestId: state.fitRequestId + 1,
         draftPointIds: [],
+        activeLasso: null,
+        assistPreview: null,
+        assistPreviewEvaluated: null,
         saveStatus: SaveStatus.Saved,
       };
     }
@@ -178,6 +186,9 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         viewport: DEFAULT_VIEWPORT,
         fitRequestId: state.fitRequestId + 1,
         draftPointIds: [],
+        activeLasso: null,
+        assistPreview: null,
+        assistPreviewEvaluated: null,
         saveStatus: SaveStatus.Saved,
       };
     }
@@ -482,6 +493,14 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
           dragGhostEvaluated: null,
         };
       }
+      if (state.activeLasso) {
+        return {
+          ...state,
+          activeLasso: null,
+          assistPreview: null,
+          assistPreviewEvaluated: null,
+        };
+      }
       if (state.draftPointIds.length > 0) {
         return { ...state, draftPointIds: [], activeSnap: null };
       }
@@ -607,6 +626,83 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         return { ...state, compareSegments: [action.segmentId, null] };
       }
       return { ...state, compareSegments: [first, action.segmentId] };
+    }
+    case 'SET_LASSO_SESSION':
+      return {
+        ...state,
+        activeLasso: {
+          path: action.path,
+          selection: action.selection,
+          initialText: action.initialText,
+        },
+        assistPreview: null,
+        assistPreviewEvaluated: null,
+      };
+    case 'CLEAR_LASSO_SESSION':
+      return {
+        ...state,
+        activeLasso: null,
+        assistPreview: null,
+        assistPreviewEvaluated: null,
+      };
+    case 'SET_ASSIST_PREVIEW':
+      return {
+        ...state,
+        assistPreview: action.preview,
+        assistPreviewEvaluated: action.preview
+          ? evaluatePatternDocument(action.preview.next)
+          : null,
+      };
+    case 'APPLY_ASSIST_DOCUMENT':
+      return {
+        ...withUpdatedDocument(state, action.document, true),
+        activeLasso: null,
+        assistPreview: null,
+        assistPreviewEvaluated: null,
+        notice: { kind: 'info', message: '영역 지정 수정 내용을 적용했습니다. (⌘Z로 실행 취소 가능)' },
+      };
+    case 'ADD_ANNOTATION': {
+      const annotations = [...(state.document.annotations ?? []), action.annotation];
+      return {
+        ...withUpdatedDocument(state, { ...state.document, annotations }, true),
+        activeLasso: null,
+        assistPreview: null,
+        assistPreviewEvaluated: null,
+        notice: { kind: 'info', message: '도면에 메모를 남겼습니다.' },
+      };
+    }
+    case 'TOGGLE_ANNOTATION_STATUS': {
+      const annotations = (state.document.annotations ?? []).map((note) =>
+        note.id === action.annotationId
+          ? {
+              ...note,
+              status:
+                note.status === AnnotationStatus.Open
+                  ? AnnotationStatus.Resolved
+                  : AnnotationStatus.Open,
+            }
+          : note,
+      );
+      return withUpdatedDocument(state, { ...state.document, annotations }, true);
+    }
+    case 'REMOVE_ANNOTATION': {
+      const annotations = (state.document.annotations ?? []).filter(
+        (note) => note.id !== action.annotationId,
+      );
+      return withUpdatedDocument(state, { ...state.document, annotations }, true);
+    }
+    case 'JUMP_TO_ANNOTATION': {
+      const bounds = computeLassoBounds(action.annotation.path);
+      const centerX = (bounds.minX + bounds.maxX) / 2;
+      const centerY = (bounds.minY + bounds.maxY) / 2;
+      return {
+        ...state,
+        viewport: {
+          ...state.viewport,
+          originX: centerX - 180 / state.viewport.pxPerMm,
+          originY: centerY - 140 / state.viewport.pxPerMm,
+        },
+      };
     }
   }
 }

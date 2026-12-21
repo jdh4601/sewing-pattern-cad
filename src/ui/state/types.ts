@@ -1,4 +1,5 @@
 import type {
+  Annotation,
   Coordinate,
   Dimension,
   DocumentError,
@@ -10,7 +11,13 @@ import type {
   Variable,
   Vec2,
 } from '../../model/document';
-import type { DocumentHistory, SnapTarget } from '../coreAdapter';
+import type {
+  AssistPreview,
+  DocumentHistory,
+  LassoPath,
+  LassoSelection,
+  SnapTarget,
+} from '../coreAdapter';
 import type { Viewport } from '../viewport';
 
 export interface EditorNotice {
@@ -34,6 +41,7 @@ export const ToolKind = {
   Spline: 'spline',
   MovePiece: 'move-piece',
   Measure: 'measure',
+  Lasso: 'lasso',
 } as const;
 export type ToolKind = (typeof ToolKind)[keyof typeof ToolKind];
 
@@ -49,6 +57,13 @@ export const SaveStatus = {
   Error: 'error',
 } as const;
 export type SaveStatus = (typeof SaveStatus)[keyof typeof SaveStatus];
+
+export interface ActiveLassoState {
+  path: LassoPath;
+  selection: LassoSelection;
+  /** Initial request text (populated when rerunning a saved note). */
+  initialText?: string;
+}
 
 export interface EditorState {
   document: PatternDocument;
@@ -74,6 +89,11 @@ export interface EditorState {
   activeSnap: SnapTarget | null;
   /** Point IDs accumulated while drawing a line or spline. */
   draftPointIds: Id[];
+  /** Active area-select lasso and its candidate selection. */
+  activeLasso: ActiveLassoState | null;
+  /** Preview of proposed natural-language assist changes before user clicks 적용. */
+  assistPreview: AssistPreview | null;
+  assistPreviewEvaluated: EvaluatedDocument | null;
   pointerDoc: Vec2 | null;
   showGuides: boolean;
   saveStatus: SaveStatus;
@@ -126,4 +146,12 @@ export type EditorAction =
   | { type: 'TOGGLE_DISPLAY_UNIT' }
   | { type: 'DUPLICATE_DOCUMENT' }
   | { type: 'SET_COMPARE_SEGMENTS'; segmentIds: [Id | null, Id | null] }
-  | { type: 'PICK_COMPARE_SEGMENT'; segmentId: Id };
+  | { type: 'PICK_COMPARE_SEGMENT'; segmentId: Id }
+  | { type: 'SET_LASSO_SESSION'; path: LassoPath; selection: LassoSelection; initialText?: string }
+  | { type: 'CLEAR_LASSO_SESSION' }
+  | { type: 'SET_ASSIST_PREVIEW'; preview: AssistPreview | null }
+  | { type: 'APPLY_ASSIST_DOCUMENT'; document: PatternDocument }
+  | { type: 'ADD_ANNOTATION'; annotation: Annotation }
+  | { type: 'TOGGLE_ANNOTATION_STATUS'; annotationId: Id }
+  | { type: 'REMOVE_ANNOTATION'; annotationId: Id }
+  | { type: 'JUMP_TO_ANNOTATION'; annotation: Annotation };

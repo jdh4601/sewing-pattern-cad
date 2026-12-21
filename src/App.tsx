@@ -32,6 +32,7 @@ const TOOL_LABELS: Record<ToolKind, string> = {
   [ToolKind.Spline]: '곡선 그리기',
   [ToolKind.MovePiece]: '조각 이동',
   [ToolKind.Measure]: '두 선 길이 비교',
+  [ToolKind.Lasso]: '영역 지정 (노란 동그라미)',
 };
 
 export function App() {
@@ -314,6 +315,9 @@ export function App() {
             connectMode={state.connectMode}
             activeSnap={state.activeSnap}
             draftPointIds={state.draftPointIds}
+            activeLasso={state.activeLasso}
+            assistPreview={state.assistPreview}
+            assistPreviewEvaluated={state.assistPreviewEvaluated}
             showGuides={state.showGuides}
             pointerDoc={state.pointerDoc}
             onSelect={(selection) => dispatch({ type: 'SELECT', selection })}
@@ -324,6 +328,9 @@ export function App() {
             onActiveSnapChange={(snap) => dispatch({ type: 'SET_ACTIVE_SNAP', snap })}
             onDraftAddPoint={(docPoint, existingPointId) =>
               dispatch({ type: 'DRAFT_ADD_POINT', docPoint, existingPointId })
+            }
+            onCompleteLasso={(path, selection) =>
+              dispatch({ type: 'SET_LASSO_SESSION', path, selection })
             }
             onViewportChange={(viewport) => dispatch({ type: 'SET_VIEWPORT', viewport })}
             onBeginDrag={() => dispatch({ type: 'BEGIN_DRAG_PREVIEW' })}

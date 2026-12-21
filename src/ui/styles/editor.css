@@ -1082,3 +1082,70 @@ body,
   align-items: center;
   gap: 6px;
 }
+
+.cad-lasso-path {
+  fill: rgba(250, 204, 21, 0.16);
+  stroke: #ca8a04;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.cad-lasso-path.is-drawing {
+  stroke-dasharray: 6 4;
+}
+
+.cad-annotation-circle {
+  cursor: pointer;
+}
+
+.cad-annotation-path {
+  fill: rgba(250, 204, 21, 0.1);
+  stroke: #eab308;
+  stroke-width: 1.8;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.cad-annotation-tag {
+  fill: #a16207;
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.cad-lasso-point-halo {
+  fill: rgba(250, 204, 21, 0.35);
+  stroke: #ca8a04;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.cad-lasso-segment-halo path {
+  stroke: rgba(234, 179, 8, 0.65);
+  stroke-width: 6;
+  pointer-events: none;
+}
+
+.cad-lasso-badge {
+  cursor: pointer;
+}
+
+.cad-lasso-badge-bg {
+  fill: #fef08a;
+  stroke: #a16207;
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+
+.cad-lasso-badge-text {
+  fill: #713f12;
+  font-weight: 700;
+  user-select: none;
+}
+
+.cad-assist-preview-layer path {
+  stroke: #1d5c8c;
+  stroke-width: 2;
+  stroke-dasharray: 6 3;
+}
