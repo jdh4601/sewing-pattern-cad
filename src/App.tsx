@@ -21,7 +21,7 @@ import type { AssistElement, RecoverySnapshot } from './ui/coreAdapter';
 import {
   compareSegmentsDoc,
   createBrowserRecoveryStorage,
-  createLazyClaudeAssistClient,
+  createLazyBridgeAssistClient,
   formatDisplayLength,
   selectInLassoDoc,
 } from './ui/coreAdapter';
@@ -74,9 +74,12 @@ export function App({ assistClient: propAssistClient }: AppProps = {}) {
   const effectiveAssistEnabled = injectedClient !== null || assistSettings.enabled;
   const activeAssistClient = useMemo<AssistClient | null>(() => {
     if (injectedClient) return injectedClient;
-    if (!assistSettings.enabled || !assistSettings.apiKey.trim()) return null;
-    return createLazyClaudeAssistClient(assistSettings.apiKey.trim());
-  }, [assistSettings.apiKey, assistSettings.enabled, injectedClient]);
+    if (!assistSettings.enabled || !assistSettings.token.trim()) return null;
+    return createLazyBridgeAssistClient({
+      url: assistSettings.bridgeUrl,
+      token: assistSettings.token,
+    });
+  }, [assistSettings.bridgeUrl, assistSettings.enabled, assistSettings.token, injectedClient]);
 
   useEffect(() => {
     let active = true;
