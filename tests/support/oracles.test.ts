@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { readDxf } from './dxfReader';
+import { createSequenceAssistClient } from './fakeAssistClient';
 import { maximumSampledDeviation, referenceLength } from './referenceSpline';
 
 it('reads a hand-written DXF independently of the exporter', () => {
@@ -30,4 +31,21 @@ it('recovers the exact length of a straight cubic and detects a shortcut through
   expect(maximumSampledDeviation([{
     p0, c1: { x: 0, y: 20 }, c2: { x: 30, y: 20 }, p3: { x: 30, y: 0 },
   }], [p0, { x: 30, y: 0 }])).toBeCloseTo(15, 9);
+});
+
+it('records cloned AssistContext calls and respects AbortSignal in FakeAssistClient', async () => {
+  const client = createSequenceAssistClient([
+    { ok: true, reply: { kind: 'cannot', reason: '잠긴 축입니다.' } },
+  ]);
+  const ctx = { request: '이동', targets: [], references: [], clarifications: [] };
+  const first = await client.ask(ctx);
+  ctx.request = '변조됨';
+  expect(first).toEqual({ ok: true, reply: { kind: 'cannot', reason: '잠긴 축입니다.' } });
+  expect(client.calls).toHaveLength(1);
+  expect(client.calls[0]?.request).toBe('이동');
+
+  const controller = new AbortController();
+  controller.abort();
+  const aborted = await client.ask(ctx, controller.signal);
+  expect(aborted).toMatchObject({ ok: false, error: { code: 'network' } });
 });

@@ -30,6 +30,7 @@
     {
       "id": "front-center-waist",
       "pieceId": "front",
+      "label": "앞판 허리 중심점",
       "x": {
         "kind": "free",
         "value": 0
@@ -42,6 +43,7 @@
     {
       "id": "front-side-waist",
       "pieceId": "front",
+      "label": "앞판 허리 옆점",
       "x": {
         "kind": "free",
         "value": 245
@@ -54,6 +56,7 @@
     {
       "id": "front-hip",
       "pieceId": "front",
+      "label": "앞판 엉덩이 옆점",
       "x": {
         "kind": "formula",
         "expression": "엉덩이선폭",
@@ -68,6 +71,7 @@
     {
       "id": "front-side-hem",
       "pieceId": "front",
+      "label": "앞판 밑단 옆점",
       "x": {
         "kind": "free",
         "value": 310
@@ -80,6 +84,7 @@
     {
       "id": "front-hem-mid",
       "pieceId": "front",
+      "label": "앞판 밑단 중간점",
       "x": {
         "kind": "free",
         "value": 151
@@ -92,6 +97,7 @@
     {
       "id": "front-center-hem",
       "pieceId": "front",
+      "label": "앞판 밑단 중심점",
       "x": {
         "kind": "free",
         "value": 0
@@ -104,6 +110,7 @@
     {
       "id": "back-center-waist",
       "pieceId": "back",
+      "label": "뒤판 허리 중심점",
       "x": {
         "kind": "free",
         "value": 0
@@ -116,6 +123,7 @@
     {
       "id": "back-side-waist",
       "pieceId": "back",
+      "label": "뒤판 허리 옆점",
       "x": {
         "kind": "free",
         "value": 245
@@ -128,6 +136,7 @@
     {
       "id": "back-hip",
       "pieceId": "back",
+      "label": "뒤판 엉덩이 옆점",
       "x": {
         "kind": "formula",
         "expression": "엉덩이선폭",
@@ -142,6 +151,7 @@
     {
       "id": "back-side-hem",
       "pieceId": "back",
+      "label": "뒤판 밑단 옆점",
       "x": {
         "kind": "free",
         "value": 310
@@ -154,6 +164,7 @@
     {
       "id": "back-hem-mid",
       "pieceId": "back",
+      "label": "뒤판 밑단 중간점",
       "x": {
         "kind": "free",
         "value": 151
@@ -166,6 +177,7 @@
     {
       "id": "back-center-hem",
       "pieceId": "back",
+      "label": "뒤판 밑단 중심점",
       "x": {
         "kind": "free",
         "value": 0
