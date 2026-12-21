@@ -1,9 +1,14 @@
 import type {
-  DocumentError, EvaluatedDocument, GeometryError, Id, PatternDocument, Piece, Result, SegmentRole, Vec2,
+  DocumentError, EvaluatedDocument, FormulaError, GeometryError, Id, PatternDocument, Piece, Result, SegmentRole, Vec2,
 } from '../model/document';
 import { evaluateDocument } from './evaluate';
 import { segmentPolyline } from './segment';
 import { validatePiece } from './validate';
+
+export type ExportError =
+  | GeometryError
+  | FormulaError
+  | { code: 'font-error' | 'pdf-error'; message: string; cause: unknown };
 
 export type ExportBlockReason = DocumentError;
 export interface ExportPiece {
@@ -62,14 +67,8 @@ export function checkExportReadiness(
 
 export function prepareExport(
   doc: PatternDocument, evaluated: EvaluatedDocument, pieceIds: readonly Id[],
-): Result<ExportPiece[], GeometryError> {
+): Result<ExportPiece[], ExportError> {
   const { pieces, reasons } = inspect(doc, evaluated, pieceIds);
   const first = reasons[0]?.error;
-  if (!first) return { ok: true, value: pieces };
-  switch (first.code) {
-    case 'missing-reference': case 'duplicate-point': case 'open-outline': case 'self-intersection':
-      return { ok: false, error: first };
-    default:
-      return { ok: false, error: { code: 'missing-reference', message: first.message } };
-  }
+  return first ? { ok: false, error: first } : { ok: true, value: pieces };
 }

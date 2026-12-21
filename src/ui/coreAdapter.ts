@@ -1,4 +1,5 @@
 import type { DxfOptions } from '../core/dxf';
+import type { ExportError } from '../core/exportCheck';
 import { writeDxf as coreWriteDxf } from '../core/dxf';
 import { evaluateDocument as coreEvaluateDocument } from '../core/evaluate';
 import { flattenCurves as coreFlattenCurves } from '../core/flatten';
@@ -152,7 +153,7 @@ export function writeDxfDoc(
   document: PatternDocument,
   evaluated: EvaluatedDocument,
   options: DxfOptions,
-): Result<string, GeometryError> {
+): Result<string, ExportError> {
   try {
     return coreWriteDxf(document, evaluated, options);
   } catch (error: unknown) {

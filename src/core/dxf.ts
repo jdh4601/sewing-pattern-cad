@@ -1,5 +1,5 @@
-import type { EvaluatedDocument, Id, PatternDocument, Result, GeometryError, Vec2 } from '../model/document';
-import { prepareExport } from './exportCheck';
+import type { EvaluatedDocument, Id, PatternDocument, Result, Vec2 } from '../model/document';
+import { prepareExport, type ExportError } from './exportCheck';
 
 export interface DxfOptions {
   pieceIds: readonly Id[];
@@ -41,7 +41,7 @@ export function writeDxf(
   document: PatternDocument,
   evaluated: EvaluatedDocument,
   options: DxfOptions,
-): Result<string, GeometryError> {
+): Result<string, ExportError> {
   const result = prepareExport(document, evaluated, options.pieceIds);
   if (!result.ok) return result;
   const tags = header(options.includeCheckLines);

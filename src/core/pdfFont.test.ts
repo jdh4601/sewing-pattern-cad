@@ -43,4 +43,12 @@ for (const writer of [writeSinglePagePdf, writeTiledA4Pdf]) {
     expect([1, 2, 3, 4]).toContain(subset!.offSize);
     expect(fontBytes.every((byte, i) => byte === original[i])).toBe(true);
   });
+
+  it(writer.name + ' reports a font error instead of silently switching to vectors', async () => {
+    const doc = practiceSkirt();
+    const options = { pieceIds: ['front'], fontBytes: new Uint8Array([1, 2, 3]) };
+    expect(await writer(doc, evaluateDocument(doc), options)).toMatchObject({
+      ok: false, error: { code: 'font-error' },
+    });
+  });
 }
