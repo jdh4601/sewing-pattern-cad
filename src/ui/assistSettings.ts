@@ -34,9 +34,66 @@ function clearLegacyApiKeyStorage(): void {
   }
 }
 
-export function loadAssistSettings(): AssistSettingsState {
-  if (typeof window === 'undefined') return DEFAULT_ASSIST_SETTINGS;
-  clearLegacyApiKeyStorage();
+const VALID_TOKEN_PATTERN = /^[!-~]+$/;
+const ALLOWED_BRIDGE_HOSTS = new Set(['127.0.0.1', 'localhost']);
+
+function parseValidBridgeToken(raw: string | null): string | null {
+  if (raw === null) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || !VALID_TOKEN_PATTERN.test(trimmed)) return null;
+  return trimmed;
+}
+
+function parseValidBridgeUrl(raw: string | null): string | null {
+  if (raw === null) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:') return null;
+    if (!ALLOWED_BRIDGE_HOSTS.has(parsed.hostname)) return null;
+    if (parsed.username || parsed.password) return null;
+    if ((parsed.pathname !== '/' && parsed.pathname !== '') || parsed.search || parsed.hash) {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+function clearLocationHash(): void {
+  try {
+    const cleanUrl = `${window.location.pathname}${window.location.search}`;
+    window.history.replaceState(null, '', cleanUrl);
+  } catch {
+    // Ignore history API restrictions
+  }
+}
+
+function absorbBridgeSettingsFromHash(current: AssistSettingsState): AssistSettingsState {
+  const hash = window.location.hash;
+  if (!hash || hash === '#') return current;
+
+  const params = new URLSearchParams(hash.slice(1));
+  if (!params.has('bridge-token') && !params.has('bridge-url')) return current;
+
+  clearLocationHash();
+
+  const validToken = parseValidBridgeToken(params.get('bridge-token'));
+  if (!validToken) return current;
+
+  const validUrl = parseValidBridgeUrl(params.get('bridge-url'));
+  const next: AssistSettingsState = {
+    enabled: true,
+    bridgeUrl: validUrl ?? current.bridgeUrl,
+    token: validToken,
+  };
+  saveAssistSettings(next);
+  return next;
+}
+
+function readStoredAssistSettings(): AssistSettingsState {
   try {
     const enabled = window.sessionStorage.getItem(ASSIST_ENABLED_STORAGE) === '1';
     const bridgeUrl = window.sessionStorage.getItem(ASSIST_BRIDGE_URL_STORAGE) || DEFAULT_BRIDGE_URL;
@@ -45,6 +102,12 @@ export function loadAssistSettings(): AssistSettingsState {
   } catch {
     return DEFAULT_ASSIST_SETTINGS;
   }
+}
+
+export function loadAssistSettings(): AssistSettingsState {
+  if (typeof window === 'undefined') return DEFAULT_ASSIST_SETTINGS;
+  clearLegacyApiKeyStorage();
+  return absorbBridgeSettingsFromHash(readStoredAssistSettings());
 }
 
 export function saveAssistSettings(settings: AssistSettingsState): void {
