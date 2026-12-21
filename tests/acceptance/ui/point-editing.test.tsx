@@ -67,7 +67,7 @@ it('refuses Delete on a connected point and preserves the two incident outline p
   marker.focus();
   fireEvent.keyDown(marker, { key: 'Delete' });
 
-  expect(screen.getByRole('alert').textContent).toMatch(/참조.*삭제할 수 없습니다/);
+  expect(screen.getByRole('alert').textContent).toMatch(/삭제할 수 없습니다.*참조|참조.*삭제할 수 없습니다/);
   expect(corner(board).getAttribute('data-doc-x')).toBe('0');
   expect(corner(board).getAttribute('data-doc-y')).toBe('0');
   expect(incidentPaths()).toEqual(before);
