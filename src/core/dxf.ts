@@ -1,5 +1,5 @@
 import type { EvaluatedDocument, Id, PatternDocument, Result, GeometryError, Vec2 } from '../model/document';
-import { missing, segmentPolyline } from './segment';
+import { prepareExport } from './exportCheck';
 
 export interface DxfOptions {
   pieceIds: readonly Id[];
@@ -42,25 +42,12 @@ export function writeDxf(
   evaluated: EvaluatedDocument,
   options: DxfOptions,
 ): Result<string, GeometryError> {
-  const piece = document.pieces.find(p => p.id === options.pieceIds[0]);
-  if (!piece || options.pieceIds.length !== 1) return missing();
-  const segments = document.segments.filter(s => s.pieceId === piece.id);
-  const outline: Vec2[] = [];
-  for (const step of piece.outline) {
-    const segment = segments.find(s => s.id === step.segmentId);
-    if (!segment) return missing();
-    const path = segmentPolyline(segment, evaluated);
-    if (!path.ok) return path;
-    if (step.reversed) path.value.reverse();
-    for (const point of path.value.slice(0, -1)) outline.push(point);
-  }
+  const result = prepareExport(document, evaluated, options.pieceIds);
+  if (!result.ok) return result;
   const tags = header(options.includeCheckLines);
-  polyline(tags, 'OUTLINE', outline, piece.placement);
-  for (const segment of segments) {
-    if (segment.role === 'outline') continue;
-    const path = segmentPolyline(segment, evaluated);
-    if (!path.ok) return path;
-    polyline(tags, segment.role.toUpperCase(), path.value, piece.placement);
+  for (const { piece, loop, lines } of result.value) {
+    polyline(tags, 'OUTLINE', loop.slice(0, -1), piece.placement);
+    for (const { role, points } of lines) polyline(tags, role.toUpperCase(), points, piece.placement);
   }
   if (options.includeCheckLines) checks(tags);
   tags.push(0, 'ENDSEC', 0, 'EOF');
