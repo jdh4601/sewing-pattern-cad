@@ -1,3 +1,5 @@
+import { isIdentifier } from './formula';
+import { evaluateDocument } from './evaluate';
 import { DOCUMENT_FORMAT, DOCUMENT_VERSION, type PatternDocument, type Result } from '../model/document';
 
 export interface FileError {
@@ -18,7 +20,8 @@ function coordinate(value: unknown) {
 
 function rows(value: unknown, check: (item: Record<string, unknown>) => boolean) {
   return Array.isArray(value) && value.every((item: unknown) => record(item) &&
-    typeof item.id === 'string' && item.id.length > 0 && check(item));
+    typeof item.id === 'string' && item.id.trim().length > 0 &&
+    (item.label === undefined || typeof item.label === 'string') && check(item));
 }
 
 function shape(d: Record<string, unknown>): d is Record<string, unknown> & PatternDocument {
@@ -32,10 +35,35 @@ function shape(d: Record<string, unknown>): d is Record<string, unknown> & Patte
     rows(d.segments, s => typeof s.pieceId === 'string' && (s.kind === 'line' || s.kind === 'spline') &&
       (s.role === 'guide' || s.role === 'centerline' || s.role === 'outline') &&
       Array.isArray(s.pointIds) && s.pointIds.every((id: unknown) => typeof id === 'string')) &&
-    rows(d.pieces, p => typeof p.name === 'string' && record(p.placement) &&
+    rows(d.pieces, p => typeof p.name === 'string' &&
+      (p.centerlineSegmentId === undefined || typeof p.centerlineSegmentId === 'string') &&
+      record(p.placement) &&
       Number.isFinite(p.placement.x) && Number.isFinite(p.placement.y) &&
       Array.isArray(p.outline) && p.outline.every((step: unknown) =>
         record(step) && typeof step.segmentId === 'string' && typeof step.reversed === 'boolean'));
+}
+
+
+function references(doc: PatternDocument): boolean {
+  const fields = [...doc.dimensions, ...doc.variables];
+  const items = [...fields, ...doc.pieces, ...doc.points, ...doc.segments];
+  if (new Set(items.map(item => item.id)).size !== items.length) return false;
+  if (new Set(fields.map(field => field.name)).size !== fields.length) return false;
+  if (fields.some(field => !isIdentifier(field.name))) return false;
+
+  const pieces = new Set(doc.pieces.map(p => p.id));
+  const points = new Map(doc.points.map(p => [p.id, p.pieceId]));
+  const segments = new Map(doc.segments.map(s => [s.id, s.pieceId]));
+  for (const point of doc.points) if (!pieces.has(point.pieceId)) return false;
+  for (const { pointIds, kind, pieceId } of doc.segments) {
+    if (pointIds.length < 2 || (kind === 'line' && pointIds.length !== 2)) return false;
+    if (pointIds.some(id => points.get(id) !== pieceId)) return false;
+  }
+  for (const { outline, centerlineSegmentId, id } of doc.pieces) {
+    if (centerlineSegmentId !== undefined && segments.get(centerlineSegmentId) !== id) return false;
+    if (outline.some(step => segments.get(step.segmentId) !== id)) return false;
+  }
+  return true;
 }
 
 export function loadDocument(json: unknown): Result<PatternDocument, FileError> {
@@ -48,8 +76,14 @@ export function loadDocument(json: unknown): Result<PatternDocument, FileError> 
   if (record(data) && data.format === DOCUMENT_FORMAT && data.version !== DOCUMENT_VERSION) {
     return { ok: false, error: { code: 'unsupported-version', message: '지원하지 않는 파일 버전입니다.' } };
   }
-  if (!record(data) || !shape(data)) {
+  if (!record(data) || !shape(data) || !references(data)) {
     return { ok: false, error: { code: 'invalid-document', message: '파일 형식이 올바르지 않습니다.' } };
   }
+  const problem = evaluateDocument(data).errors[0];
+  if (problem) return { ok: false, error: { code: 'invalid-document', message: problem.error.message } };
   return { ok: true, value: data };
+}
+
+export function parseDocument(json: string): Result<PatternDocument, FileError> {
+  return loadDocument(json);
 }
